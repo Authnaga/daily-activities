@@ -203,7 +203,7 @@ textarea.wa-text{width:100%;border:1px solid var(--line);border-radius:11px;padd
       <h1>Daily Activities</h1>
       <div class="sub">Pelaporan harian kegiatan kantor</div>
     </div>
-    <span class="ver-badge" id="verBadge">v1.1.0</span>
+    <span class="ver-badge" id="verBadge">v1.1.1</span>
     <div class="top-actions">
       <span class="autosave"><span class="dot"></span><span id="autosaveTxt">Data lokal</span></span>
       <span id="userBar"></span>
@@ -217,7 +217,7 @@ textarea.wa-text{width:100%;border:1px solid var(--line);border-radius:11px;padd
 <div id="printArea"></div>
 <script>
 "use strict";
-/* ================= Daily Activities v1.1.0 =================
+/* ================= Daily Activities v1.1.1 =================
    Sistem pelaporan harian standalone (terpisah dari Daily Report
    yang untuk perjalanan). Tanpa menu Persiapan. 1 hari = 1 laporan,
    isinya timeline aktivitas. Login lokal + Info Login + Kelola
@@ -225,7 +225,7 @@ textarea.wa-text{width:100%;border:1px solid var(--line);border-radius:11px;padd
    terpisah dari data kegiatan. Real kosong: pertama dibuka tanpa
    data contoh sama sekali. Semua data lokal di perangkat
    (localStorage), offline penuh tanpa CDN/font eksternal. */
-var APP_VERSION = "1.1.0";
+var APP_VERSION = "1.1.1";
 var LS_KEY = "daily-activities-v1";
 var LS_SNAP = "daily-activities-snapshots-v1";
 var LS_AUTH = "daily-activities-auth-v1";
@@ -396,7 +396,6 @@ function tindakBelumTuntas(){
     return tx===ty ? x.tgl.localeCompare(y.tgl) : tx.localeCompare(ty);
   });
 }
-function totalMenit(list){ return list.reduce(function(s,a){return s+durasiMenit(a);},0); }
 function lokasiSaran(){
   var seen={}, out=[];
   semuaAktivitas().forEach(function(x){
@@ -623,9 +622,8 @@ function viewHariIni(){
   }
   html+='<div class="row" style="margin-bottom:12px"><span class="small muted">Status hari:</span>'+pillStatusHari(status)+
     (d&&d.terkunci?'<span class="small muted">terkunci'+(d.ditutupPada?" · "+esc(fmtWaktu(d.ditutupPada)):"")+'</span>':"")+'</div>';
-  html+='<div class="stats">'+
+  html+='<div class="stats" style="grid-template-columns:repeat(2,1fr)">'+
     '<div class="stat"><b>'+acts.length+'</b><span>Aktivitas hari ini</span></div>'+
-    '<div class="stat"><b>'+fmtDurasi(totalMenit(acts))+'</b><span>Total jam tercatat</span></div>'+
     '<div class="stat"><b>'+tindak+'</b><span>Tindak lanjut belum tuntas (semua hari)</span></div></div>';
   if(d&&d.terkunci){
     html+='<div class="lock-banner">🔒 Hari ini sudah diselesaikan dan terkunci. Aktivitas tidak bisa ditambah, diubah, atau dihapus sampai kuncinya dibuka.'+
@@ -846,7 +844,6 @@ function ringkasanHari(tgl){
     selesai:acts.filter(function(a){return a.status==="Selesai";}).length,
     berlanjut:acts.filter(function(a){return a.status==="Berlanjut";}).length,
     tertunda:acts.filter(function(a){return a.status==="Tertunda";}).length,
-    menit:totalMenit(acts),
     kendala:acts.filter(function(a){return a.kendala.trim();}),
     tindak:acts.filter(function(a){return a.tindakLanjut.trim()&&!a.tindakSelesai;})
   };
@@ -856,10 +853,9 @@ function viewSelesaikanHari(){
   if(d&&d.terkunci) return viewHariIni();
   var html='<h2 class="view-title">✔ Selesaikan Hari</h2>'+
     '<p class="view-sub">'+esc(fmtTgl(tgl))+' · Setelah diselesaikan, hari terkunci dan tidak bisa diubah sampai kuncinya dibuka lagi.</p>'+
-    '<div class="stats">'+
+    '<div class="stats" style="grid-template-columns:repeat(2,1fr)">'+
     '<div class="stat"><b>'+r.total+'</b><span>Total aktivitas</span></div>'+
-    '<div class="stat"><b>'+r.selesai+'</b><span>Selesai</span></div>'+
-    '<div class="stat"><b>'+fmtDurasi(r.menit)+'</b><span>Total jam tercatat</span></div></div>'+
+    '<div class="stat"><b>'+r.selesai+'</b><span>Selesai</span></div></div>'+
     '<div class="card"><h3>📌 Ringkasan otomatis</h3>'+
     '<dl class="kv">'+
     kv("Aktivitas",r.total+" kegiatan ("+r.selesai+" selesai, "+r.berlanjut+" berlanjut, "+r.tertunda+" tertunda)")+
@@ -977,11 +973,11 @@ function viewRekap(){
   });
   var katRekap=daftarKategori();
   var perKat={};
-  katRekap.forEach(function(k){ perKat[k]={n:0,menit:0}; });
+  katRekap.forEach(function(k){ perKat[k]={n:0}; });
   var perLokasi={};
   dalam.forEach(function(x){
-    if(!perKat[x.a.kategori]){ perKat[x.a.kategori]={n:0,menit:0}; katRekap.push(x.a.kategori); }
-    perKat[x.a.kategori].n++; perKat[x.a.kategori].menit+=durasiMenit(x.a);
+    if(!perKat[x.a.kategori]){ perKat[x.a.kategori]={n:0}; katRekap.push(x.a.kategori); }
+    perKat[x.a.kategori].n++;
     var l=x.a.lokasi.trim();
     if(l) perLokasi[l]=(perLokasi[l]||0)+1;
   });
@@ -1008,10 +1004,9 @@ function viewRekap(){
   html+='<div class="card"><h3>📂 Aktivitas per Kategori</h3>'+
     katRekap.map(function(k){
       var v=perKat[k];
-      return '<div class="bar"><div class="lbl"><span><b>'+esc(k)+'</b></span><span>'+v.n+' aktivitas · '+fmtDurasi(v.menit)+'</span></div>'+
+      return '<div class="bar"><div class="lbl"><span><b>'+esc(k)+'</b></span><span>'+v.n+' aktivitas</span></div>'+
         '<div class="track"><div class="fill" style="width:'+Math.round(v.n/maksKat*100)+'%"></div></div></div>';
-    }).join("")+
-    '<p class="small muted">Total jam tercatat periode ini: <b>'+fmtDurasi(totalMenit(dalam.map(function(x){return x.a;})))+'</b> (jumlah durasi aktivitas rentang jam; aktivitas satu jam saja seperti kehadiran tidak dihitung durasi).</p></div>';
+    }).join("")+'</div>';
   html+='<div class="card"><h3>📍 Lokasi / Ruangan / Pihak Terbanyak</h3>'+
     (lokasiUrut.length?lokasiUrut.map(function(l,i){
       return '<div class="item" style="margin-bottom:8px"><div class="row"><h4 style="flex:1">'+(i+1)+'. '+esc(l)+'</h4>'+
@@ -1065,7 +1060,6 @@ function laporanHTML(tgl){
     '<div class="ringkas">'+
     '<div><b>'+r.total+'</b><span>Aktivitas</span></div>'+
     '<div><b>'+r.selesai+'</b><span>Selesai</span></div>'+
-    '<div><b>'+fmtDurasi(r.menit)+'</b><span>Jam tercatat</span></div>'+
     '<div><b>'+r.tindak.length+'</b><span>Tindak lanjut</span></div></div>';
   html+='<h2>Rincian Aktivitas</h2>';
   if(!acts.length){
@@ -1112,7 +1106,7 @@ function laporanHTML(tgl){
 function ringkasanWA(tgl){
   var d=getDay(tgl), acts=aktivitasHari(tgl), r=ringkasanHari(tgl);
   var baris=["*LAPORAN HARIAN — "+fmtTgl(tgl)+"*",
-    "Status: "+statusHari(tgl)+" · "+r.total+" aktivitas · "+fmtDurasi(r.menit)+" tercatat",""];
+    "Status: "+statusHari(tgl)+" · "+r.total+" aktivitas",""];
   if(!acts.length) baris.push("Belum ada aktivitas tercatat.");
   acts.forEach(function(a,i){
     baris.push((i+1)+". "+fmtJam(a)+" "+a.nama+
