@@ -95,6 +95,12 @@ label.f textarea{min-height:74px;resize:vertical;line-height:1.5}
 .chips{display:flex;flex-wrap:wrap;gap:7px;margin-bottom:12px}
 .chip{border:1px solid var(--line);border-radius:999px;padding:8px 13px;font-size:13px;background:#fff;color:var(--ink);min-height:38px}
 .chip.on{background:var(--green2);color:#fff;border-color:var(--green2);font-weight:700}
+.chip-wrap{display:inline-flex;align-items:center;gap:2px}
+.chip-x{border:1px solid var(--line);background:#fff;color:var(--red);border-radius:999px;width:26px;height:26px;font-size:14px;line-height:1;padding:0}
+.chip-add{border-style:dashed;color:var(--green);font-weight:700}
+.add-kat{display:none;gap:8px;margin-bottom:12px;flex-wrap:wrap}
+.add-kat.show{display:flex}
+.add-kat input{flex:1;min-width:180px}
 .field-label{font-size:12.5px;font-weight:700;color:var(--muted);margin-bottom:6px;display:block}
 .err-box{display:none;background:var(--red-soft);border:1px solid #eec5bd;color:var(--red);border-radius:11px;padding:10px 12px;font-size:13.5px;line-height:1.5;margin-bottom:12px}
 .err-box.show{display:block}
@@ -195,9 +201,9 @@ textarea.wa-text{width:100%;border:1px solid var(--line);border-radius:11px;padd
     <div class="logo" aria-hidden="true">✅</div>
     <div>
       <h1>Daily Activities</h1>
-      <div class="sub">Pelaporan harian agronomis</div>
+      <div class="sub">Pelaporan harian kegiatan kantor</div>
     </div>
-    <span class="ver-badge" id="verBadge">v1.0.0</span>
+    <span class="ver-badge" id="verBadge">v1.1.0</span>
     <div class="top-actions">
       <span class="autosave"><span class="dot"></span><span id="autosaveTxt">Data lokal</span></span>
       <span id="userBar"></span>
@@ -211,7 +217,7 @@ textarea.wa-text{width:100%;border:1px solid var(--line);border-radius:11px;padd
 <div id="printArea"></div>
 <script>
 "use strict";
-/* ================= Daily Activities v1.0.0 =================
+/* ================= Daily Activities v1.1.0 =================
    Sistem pelaporan harian standalone (terpisah dari Daily Report
    yang untuk perjalanan). Tanpa menu Persiapan. 1 hari = 1 laporan,
    isinya timeline aktivitas. Login lokal + Info Login + Kelola
@@ -219,12 +225,15 @@ textarea.wa-text{width:100%;border:1px solid var(--line);border-radius:11px;padd
    terpisah dari data kegiatan. Real kosong: pertama dibuka tanpa
    data contoh sama sekali. Semua data lokal di perangkat
    (localStorage), offline penuh tanpa CDN/font eksternal. */
-var APP_VERSION = "1.0.0";
+var APP_VERSION = "1.1.0";
 var LS_KEY = "daily-activities-v1";
 var LS_SNAP = "daily-activities-snapshots-v1";
 var LS_AUTH = "daily-activities-auth-v1";
 var LS_LOG = "daily-activities-log-v1";
-var KATEGORI = ["Kunjungan Kebun","Observasi","Rapat","Dokumen","Perjalanan","Follow-up","Lainnya"];
+/* Kategori bawaan fokus kegiatan kantor (lapangan di Daily Report).
+   Kategori buatan pengguna tersimpan di state.kategoriCustom dan
+   kategori lama yang sudah dipakai aktivitas tetap ditampilkan. */
+var KATEGORI_BAWAAN = ["Kehadiran","Rapat","Administrasi","Laporan & Presentasi","Komunikasi & Follow-up","Koordinasi","Pelatihan","Lainnya"];
 var STATUS_AKT = ["Selesai","Berlanjut","Tertunda"];
 var JABATAN_OPTS = ["Admin","Agronomis","Manager","Mandor","Pemilik Kebun"];
 var BULAN = ["Januari","Februari","Maret","April","Mei","Juni","Juli","Agustus","September","Oktober","November","Desember"];
@@ -232,6 +241,8 @@ var HARI = ["Minggu","Senin","Selasa","Rabu","Kamis","Jumat","Sabtu"];
 var CHECKLIST_DEF = [
   ["login","Login & keluar","Masuk dengan akun yang diberikan, lalu keluar dan masuk lagi."],
   ["catat","Catat aktivitas","Tambah aktivitas hari ini, pastikan muncul di timeline."],
+  ["kategori-manual","Tambah kategori manual","Tambah kategori sendiri di form, pastikan masuk pilihan dan tetap ada setelah aplikasi dibuka lagi."],
+  ["satu-jam","Kehadiran satu jam saja","Catat kehadiran dengan mode Satu jam saja, pastikan tampil satu jam di timeline dan laporan."],
   ["edit","Edit, salin & hapus","Ubah satu aktivitas, salin/duplikat, lalu hapus salinannya."],
   ["kamera","Kamera foto bukti","Ambil foto langsung dari kamera HP pada form aktivitas."],
   ["galeri","Foto dari galeri","Pilih foto yang sudah ada di galeri HP."],
@@ -264,7 +275,8 @@ function addDays(iso,n){ var d=parseISO(iso); d.setDate(d.getDate()+n); return t
 function fmtTgl(iso){ if(!validISODate(iso)) return String(iso||"—"); var d=parseISO(iso); return HARI[d.getDay()]+", "+d.getDate()+" "+BULAN[d.getMonth()]+" "+d.getFullYear(); }
 function fmtTglSingkat(iso){ if(!validISODate(iso)) return String(iso||"—"); var d=parseISO(iso); return d.getDate()+" "+BULAN[d.getMonth()].slice(0,3)+" "+d.getFullYear(); }
 function menitDari(jam){ var p=String(jam||"").split(":"); if(p.length<2) return null; var m=(+p[0])*60+(+p[1]); return isNaN(m)?null:m; }
-function durasiMenit(a){ var s=menitDari(a.mulai), e=menitDari(a.selesai); if(s==null||e==null||e<s) return 0; return e-s; }
+function durasiMenit(a){ if(a.titikWaktu||!a.selesai) return 0; var s=menitDari(a.mulai), e=menitDari(a.selesai); if(s==null||e==null||e<s) return 0; return e-s; }
+function fmtJam(a){ var m=String(a.mulai||"").replace(":", "."); if(a.titikWaktu||!a.selesai) return m; return m+"–"+String(a.selesai).replace(":", "."); }
 function fmtDurasi(menit){ menit=Math.round(menit||0); if(menit<60) return menit+" mnt"; var j=Math.floor(menit/60), m=menit%60; return m? j+"j "+m+"m" : j+" jam"; }
 function str(v){ return typeof v==="string"?v:""; }
 
@@ -272,15 +284,16 @@ function str(v){ return typeof v==="string"?v:""; }
    state.days: { "YYYY-MM-DD": {date, terkunci, kesimpulan,
    ditutupPada, aktivitas:[...] } } */
 function stateKosong(){
-  return { version:APP_VERSION, days:{}, checklist:{}, lastUpdateCheck:"" };
+  return { version:APP_VERSION, days:{}, checklist:{}, kategoriCustom:[], lastUpdateCheck:"" };
 }
 function normalizeAktivitas(a){
   if(!a||typeof a!=="object") return null;
   return {
     id: str(a.id)||uid(),
     mulai: /^\d{2}:\d{2}$/.test(a.mulai||"")?a.mulai:"08:00",
-    selesai: /^\d{2}:\d{2}$/.test(a.selesai||"")?a.selesai:"09:00",
-    kategori: KATEGORI.indexOf(a.kategori)>=0?a.kategori:"Lainnya",
+    titikWaktu: !!a.titikWaktu || !/^\d{2}:\d{2}$/.test(a.selesai||""),
+    selesai: (!a.titikWaktu&&/^\d{2}:\d{2}$/.test(a.selesai||""))?a.selesai:"",
+    kategori: str(a.kategori).trim()||"Lainnya",
     nama: str(a.nama), lokasi: str(a.lokasi), hasil: str(a.hasil),
     kendala: str(a.kendala), tindakLanjut: str(a.tindakLanjut),
     tindakTarget: validISODate(a.tindakTarget)?a.tindakTarget:"",
@@ -306,6 +319,14 @@ function normalizeState(s){
     });
   }
   if(s.checklist&&typeof s.checklist==="object") out.checklist=s.checklist;
+  if(Array.isArray(s.kategoriCustom)){
+    var terlihat={};
+    KATEGORI_BAWAAN.forEach(function(k){ terlihat[k.toLowerCase()]=1; });
+    s.kategoriCustom.forEach(function(k){
+      k=str(k).trim();
+      if(k&&!terlihat[k.toLowerCase()]){ terlihat[k.toLowerCase()]=1; out.kategoriCustom.push(k); }
+    });
+  }
   out.lastUpdateCheck=str(s.lastUpdateCheck);
   return out;
 }
@@ -345,13 +366,25 @@ function aktivitasHari(tgl){
   var d=getDay(tgl);
   if(!d) return [];
   return d.aktivitas.slice().sort(function(a,b){
-    return (a.mulai+a.selesai).localeCompare(b.mulai+b.selesai);
+    return (a.mulai+(a.selesai||a.mulai)).localeCompare(b.mulai+(b.selesai||b.mulai));
   });
 }
 function semuaAktivitas(){
   var out=[];
   Object.keys(state.days).sort().forEach(function(tgl){
     aktivitasHari(tgl).forEach(function(a){ out.push({tgl:tgl,a:a}); });
+  });
+  return out;
+}
+function daftarKategori(){
+  var out=KATEGORI_BAWAAN.slice(), terlihat={};
+  out.forEach(function(k){ terlihat[k.toLowerCase()]=1; });
+  (state.kategoriCustom||[]).forEach(function(k){
+    if(!terlihat[k.toLowerCase()]){ terlihat[k.toLowerCase()]=1; out.push(k); }
+  });
+  semuaAktivitas().forEach(function(x){
+    var k=x.a.kategori;
+    if(k&&!terlihat[k.toLowerCase()]){ terlihat[k.toLowerCase()]=1; out.push(k); }
   });
   return out;
 }
@@ -391,7 +424,7 @@ function hitungData(s){
     foto+=d.aktivitas.filter(function(a){return a.foto;}).length;
     tindak+=d.aktivitas.filter(function(a){return a.tindakLanjut.trim()&&!a.tindakSelesai;}).length;
   });
-  return {hari:hari,aktivitas:akt,foto:foto,tindakBelum:tindak};
+  return {hari:hari,aktivitas:akt,foto:foto,tindakBelum:tindak,kategoriCustom:(s.kategoriCustom||[]).length};
 }
 var toastTimer=null;
 function toast(msg){
@@ -616,12 +649,13 @@ function viewHariIni(){
 }
 function kartuAktivitas(tgl,a,terkunci){
   var html='<div class="tl-item">'+
-    '<span class="time">'+esc(a.mulai.replace(":", "."))+'–'+esc(a.selesai.replace(":", "."))+'</span> '+
+    '<span class="time">'+esc(fmtJam(a))+'</span> '+
     '<span class="pill pill-grey">'+esc(a.kategori)+'</span> '+pillStatusAkt(a.status)+
     '<h4>'+esc(a.nama)+'</h4>';
   var meta=[];
   if(a.lokasi) meta.push("📍 "+esc(a.lokasi));
-  meta.push("⏱ "+fmtDurasi(durasiMenit(a)));
+  if(a.titikWaktu||!a.selesai) meta.push("🕐 satu jam saja");
+  else meta.push("⏱ "+fmtDurasi(durasiMenit(a)));
   html+='<div class="meta">'+meta.join(" · ")+'</div>';
   if(a.hasil) html+='<p class="hasil"><b>Hasil:</b> '+esc(a.hasil)+'</p>';
   if(a.kendala) html+='<p class="hasil"><b>Kendala:</b> '+esc(a.kendala)+'</p>';
@@ -650,16 +684,19 @@ function bukaFormAktivitas(tgl,editId,salinDari){
   if(editId&&d) a=d.aktivitas.filter(function(x){return x.id===editId;})[0]||null;
   if(salinDari&&d) a=d.aktivitas.filter(function(x){return x.id===salinDari;})[0]||null;
   var jamMulai, jamSelesai;
-  if(a){ jamMulai=a.mulai; jamSelesai=a.selesai; }
+  if(a){ jamMulai=a.mulai; jamSelesai=a.selesai||a.mulai; }
   else{
     var acts=aktivitasHari(tgl);
+    var terakhir=acts.length?acts[acts.length-1]:null;
     jamSelesai=(tgl===todayISO())?nowTime():"09:00";
-    jamMulai=acts.length?acts[acts.length-1].selesai:((tgl===todayISO())?nowTime():"08:00");
+    jamMulai=terakhir?(terakhir.selesai||terakhir.mulai):((tgl===todayISO())?nowTime():"08:00");
     if(menitDari(jamSelesai)<menitDari(jamMulai)) jamSelesai=jamMulai;
   }
+  var kategoriAwal=a?a.kategori:(aktivitasHari(tgl).length?"Administrasi":"Kehadiran");
   formCtx={
     tgl:tgl, editId:editId||null,
-    kategori:a?a.kategori:"Kunjungan Kebun",
+    kategori:kategoriAwal,
+    jenisWaktu:a?((a.titikWaktu||!a.selesai)?"titik":"rentang"):(kategoriAwal==="Kehadiran"?"titik":"rentang"),
     status:a?a.status:"Selesai",
     foto:a?a.foto:null,
     awal:a?JSON.parse(JSON.stringify(a)):null,
@@ -667,6 +704,18 @@ function bukaFormAktivitas(tgl,editId,salinDari){
     jamMulai:jamMulai, jamSelesai:jamSelesai
   };
   go("formAktivitas");
+}
+function chipKategoriHTML(){
+  var custom={};
+  (state.kategoriCustom||[]).forEach(function(k){ custom[k.toLowerCase()]=k; });
+  return daftarKategori().map(function(k){
+    var tombol='<button type="button" class="chip'+(k===formCtx.kategori?" on":"")+'" data-chip-kategori="'+esc(k)+'">'+esc(k)+'</button>';
+    if(custom[k.toLowerCase()]){
+      return '<span class="chip-wrap">'+tombol+
+        '<button type="button" class="chip-x" data-hapus-kategori="'+esc(k)+'" aria-label="Hapus kategori '+esc(k)+' dari pilihan" title="Hapus dari pilihan">×</button></span>';
+    }
+    return tombol;
+  }).join("")+'<button type="button" class="chip chip-add" id="btnTambahKategori">＋ Tambah Kategori</button>';
 }
 function viewFormAktivitas(){
   if(!formCtx) return viewHariIni();
@@ -676,18 +725,25 @@ function viewFormAktivitas(){
     '<p class="view-sub">'+esc(fmtTgl(formCtx.tgl))+' · Mode cepat cukup isi nama kegiatan dan hasil, sisanya boleh kosong.</p>'+
     '<div class="card"><div class="err-box" id="formErr" role="alert"></div>'+
     '<form id="formAktivitas">'+
-    '<div class="grid2">'+
-    fld("Jam mulai *",'<input type="time" name="mulai" required value="'+esc(formCtx.jamMulai)+'">')+
-    fld("Jam selesai *",'<input type="time" name="selesai" required value="'+esc(formCtx.jamSelesai)+'">')+
-    '</div>'+
-    '<span class="field-label">Kategori</span><div class="chips" id="chipKategori">'+
-    KATEGORI.map(function(k){
-      return '<button type="button" class="chip'+(k===formCtx.kategori?" on":"")+'" data-chip-kategori="'+esc(k)+'">'+esc(k)+'</button>';
+    '<span class="field-label">Jenis waktu</span><div class="chips" id="chipJenisWaktu">'+
+    [["rentang","Rentang jam"],["titik","Satu jam saja"]].map(function(j){
+      return '<button type="button" class="chip'+(j[0]===formCtx.jenisWaktu?" on":"")+'" data-jenis-waktu="'+j[0]+'">'+j[1]+'</button>';
     }).join("")+'</div>'+
-    fld("Nama kegiatan *",'<input type="text" name="nama" required value="'+esc(a.nama||"")+'" placeholder="Kegiatan yang dilakukan">')+
-    fld("Lokasi / pelanggan / kebun",'<input type="text" name="lokasi" list="saranLokasi" value="'+esc(a.lokasi||"")+'" placeholder="Tulis bebas">'+
+    '<p class="small muted" style="margin:-4px 0 12px">Satu jam saja untuk titik waktu seperti kehadiran: cukup jamnya, tanpa jam selesai.</p>'+
+    '<div class="grid2">'+
+    fld(formCtx.jenisWaktu==="titik"?"Jam *":"Jam mulai *",'<input type="time" name="mulai" id="jamMulaiInp" required value="'+esc(formCtx.jamMulai)+'">')+
+    '<span id="wrapJamSelesai"'+(formCtx.jenisWaktu==="titik"?' style="display:none"':"")+'>'+
+    fld("Jam selesai *",'<input type="time" name="selesai" id="jamSelesaiInp"'+(formCtx.jenisWaktu==="titik"?"":" required")+' value="'+esc(formCtx.jamSelesai)+'">')+
+    '</span></div>'+
+    '<span class="field-label">Kategori</span><div class="chips" id="chipKategori">'+chipKategoriHTML()+'</div>'+
+    '<div class="add-kat" id="tambahKategoriBox">'+
+    '<input type="text" id="kategoriBaruInp" placeholder="Nama kategori baru, mis. Arsip &amp; Berkas" maxlength="40">'+
+    '<button type="button" class="btn btn-primary btn-sm" id="btnSimpanKategori">Simpan Kategori</button>'+
+    '<button type="button" class="btn btn-sm" id="btnBatalKategori">Batal</button></div>'+
+    fld("Nama kegiatan *",'<input type="text" name="nama" required value="'+esc(a.nama||"")+'" placeholder="mis. Hadir di kantor, rapat koordinasi, buat laporan">')+
+    fld("Lokasi / ruangan / pihak terkait",'<input type="text" name="lokasi" list="saranLokasi" value="'+esc(a.lokasi||"")+'" placeholder="mis. Ruang rapat, bagian agronomi, nama pihak">'+
       '<datalist id="saranLokasi">'+lokasiSaran().map(function(l){return '<option value="'+esc(l)+'">';}).join("")+'</datalist>')+
-    fld("Hasil / output",'<textarea name="hasil" placeholder="Apa yang selesai atau didapat?">'+esc(a.hasil||"")+'</textarea>')+
+    fld("Hasil / output",'<textarea name="hasil" placeholder="Apa yang selesai atau didapat? mis. laporan terkirim, keputusan rapat dicatat">'+esc(a.hasil||"")+'</textarea>')+
     fld("Kendala (boleh kosong)",'<textarea name="kendala" placeholder="Kendala yang ditemui">'+esc(a.kendala||"")+'</textarea>')+
     fld("Tindak lanjut (boleh kosong)",'<textarea name="tindakLanjut" placeholder="Langkah berikutnya">'+esc(a.tindakLanjut||"")+'</textarea>')+
     fld("Target tindak lanjut",'<input type="date" name="tindakTarget" value="'+esc(a.tindakTarget||"")+'">')+
@@ -740,17 +796,19 @@ function prosesFoto(file){
 function simpanAktivitas(form){
   var fd=new FormData(form);
   var nama=String(fd.get("nama")||"").trim();
-  var mulai=String(fd.get("mulai")||""), selesai=String(fd.get("selesai")||"");
+  var titik=formCtx.jenisWaktu==="titik";
+  var mulai=String(fd.get("mulai")||""), selesai=titik?"":String(fd.get("selesai")||"");
   var err=document.getElementById("formErr");
   function gagal(msg){ err.textContent=msg; err.classList.add("show"); err.scrollIntoView({block:"center"}); }
   if(!nama) return gagal("Nama kegiatan wajib diisi.");
-  if(!/^\d{2}:\d{2}$/.test(mulai)||!/^\d{2}:\d{2}$/.test(selesai)) return gagal("Jam mulai dan jam selesai wajib diisi.");
-  if(menitDari(selesai)<menitDari(mulai)) return gagal("Jam selesai tidak boleh sebelum jam mulai. Periksa lagi jamnya.");
+  if(!/^\d{2}:\d{2}$/.test(mulai)) return gagal(titik?"Jam wajib diisi.":"Jam mulai wajib diisi.");
+  if(!titik&&!/^\d{2}:\d{2}$/.test(selesai)) return gagal("Jam selesai wajib diisi untuk rentang jam.");
+  if(!titik&&menitDari(selesai)<menitDari(mulai)) return gagal("Jam selesai tidak boleh sebelum jam mulai. Periksa lagi jamnya.");
   var d=ensureDay(formCtx.tgl);
   if(d.terkunci) return gagal("Hari ini terkunci. Buka kunci dulu untuk mengubah.");
   var sekarang=new Date().toISOString();
   var data={
-    mulai:mulai, selesai:selesai, kategori:formCtx.kategori, nama:nama,
+    mulai:mulai, selesai:selesai, titikWaktu:titik, kategori:formCtx.kategori, nama:nama,
     lokasi:String(fd.get("lokasi")||"").trim(),
     hasil:String(fd.get("hasil")||"").trim(),
     kendala:String(fd.get("kendala")||"").trim(),
@@ -766,14 +824,14 @@ function simpanAktivitas(form){
     if(tindakBerubah){ lama.tindakSelesai=false; lama.tindakSelesaiTgl=""; }
     if(!data.tindakLanjut){ lama.tindakSelesai=false; lama.tindakSelesaiTgl=""; }
     save();
-    addLog("Data","Aktivitas diedit",fmtTglSingkat(formCtx.tgl)+" · "+nama+" ("+mulai.replace(":", ".")+"–"+selesai.replace(":", ".")+")");
+    addLog("Data","Aktivitas diedit",fmtTglSingkat(formCtx.tgl)+" · "+nama+" ("+fmtJam(data)+")");
     toast("✅ Aktivitas disimpan.");
   }else{
     data.id=uid(); data.tindakSelesai=false; data.tindakSelesaiTgl=""; data.dibuatPada=sekarang;
     d.aktivitas.push(data);
     save();
     addLog("Data",formCtx.salin?"Aktivitas disalin":"Aktivitas dicatat",
-      fmtTglSingkat(formCtx.tgl)+" · "+nama+" ("+mulai.replace(":", ".")+"–"+selesai.replace(":", ".")+")");
+      fmtTglSingkat(formCtx.tgl)+" · "+nama+" ("+fmtJam(data)+")");
     toast("✅ Aktivitas tercatat di timeline.");
   }
   tglAktif=formCtx.tgl; formCtx=null;
@@ -847,7 +905,7 @@ function viewKalender(){
     '<span><i style="background:#cfd8cc"></i>Belum diisi</span></div></div>';
   html+='<div class="card"><h3>🔎 Cari Riwayat</h3><div class="form-grid">'+
     fld("Kata kunci",'<input type="text" id="cariInp" value="'+esc(cariKata)+'" placeholder="Nama kegiatan, lokasi, hasil…">')+
-    fld("Kategori",'<select id="filterKatSel">'+["Semua"].concat(KATEGORI).map(function(k){
+    fld("Kategori",'<select id="filterKatSel">'+["Semua"].concat(daftarKategori()).map(function(k){
       return '<option'+(k===filterKategori?" selected":"")+'>'+esc(k)+'</option>';}).join("")+'</select>')+
     '</div><div id="hasilCari">'+hasilCariHTML()+'</div></div>';
   return html;
@@ -866,7 +924,7 @@ function hasilCariHTML(){
   return '<p class="small muted" style="margin-bottom:10px">Menampilkan '+hasil.length+' dari '+semua.length+' aktivitas, terbaru dulu.</p>'+
     hasil.slice(0,100).map(function(x){
       return '<div class="item"><div class="row"><h4 style="flex:1;min-width:180px">'+esc(x.a.nama)+'</h4>'+pillStatusAkt(x.a.status)+'</div>'+
-        '<div class="meta">'+esc(fmtTgl(x.tgl))+' · '+esc(x.a.mulai.replace(":", "."))+'–'+esc(x.a.selesai.replace(":", "."))+
+        '<div class="meta">'+esc(fmtTgl(x.tgl))+' · '+esc(fmtJam(x.a))+
         ' · '+esc(x.a.kategori)+(x.a.lokasi?" · 📍 "+esc(x.a.lokasi):"")+'</div>'+
         (x.a.hasil?'<p class="small" style="margin-top:4px;line-height:1.55"><b>Hasil:</b> '+esc(x.a.hasil)+'</p>':"")+
         '<div class="actions"><button class="btn btn-sm" data-action="kal-klik" data-tgl="'+x.tgl+'" type="button">Buka Hari Ini</button></div></div>';
@@ -878,7 +936,7 @@ function viewTindakLanjut(){
   var list=tindakBelumTuntas();
   var html='<h2 class="view-title">Tindak Lanjut</h2>'+
     '<p class="view-sub">Semua tindak lanjut yang belum tuntas dari hari-hari sebelumnya, urut target tanggal. '+
-    'Menandai selesai akan membuat aktivitas Follow-up baru di hari ini.</p>';
+    'Menandai selesai akan membuat aktivitas Komunikasi &amp; Follow-up baru di hari ini.</p>';
   if(!list.length){
     html+=emptyState("🎉","Tidak ada tindak lanjut yang menggantung",
       "Semua tindak lanjut sudah tuntas, atau belum ada yang dicatat. Tindak lanjut baru ditulis di form aktivitas.");
@@ -917,15 +975,17 @@ function viewRekap(){
   Object.keys(state.days).forEach(function(tgl){
     if(tgl>=r.dari&&tgl<=r.sampai&&state.days[tgl].terkunci) hariTerisi[tgl]=1;
   });
+  var katRekap=daftarKategori();
   var perKat={};
-  KATEGORI.forEach(function(k){ perKat[k]={n:0,menit:0}; });
+  katRekap.forEach(function(k){ perKat[k]={n:0,menit:0}; });
   var perLokasi={};
   dalam.forEach(function(x){
+    if(!perKat[x.a.kategori]){ perKat[x.a.kategori]={n:0,menit:0}; katRekap.push(x.a.kategori); }
     perKat[x.a.kategori].n++; perKat[x.a.kategori].menit+=durasiMenit(x.a);
     var l=x.a.lokasi.trim();
     if(l) perLokasi[l]=(perLokasi[l]||0)+1;
   });
-  var maksKat=Math.max.apply(null,KATEGORI.map(function(k){return perKat[k].n;}).concat([1]));
+  var maksKat=Math.max.apply(null,katRekap.map(function(k){return perKat[k].n;}).concat([1]));
   var lokasiUrut=Object.keys(perLokasi).sort(function(a,b){return perLokasi[b]-perLokasi[a];}).slice(0,5);
   var tindakSelesai=semuaAktivitas().filter(function(x){
     return x.a.tindakLanjut.trim()&&x.a.tindakSelesai&&
@@ -946,17 +1006,17 @@ function viewRekap(){
     return html;
   }
   html+='<div class="card"><h3>📂 Aktivitas per Kategori</h3>'+
-    KATEGORI.map(function(k){
+    katRekap.map(function(k){
       var v=perKat[k];
       return '<div class="bar"><div class="lbl"><span><b>'+esc(k)+'</b></span><span>'+v.n+' aktivitas · '+fmtDurasi(v.menit)+'</span></div>'+
         '<div class="track"><div class="fill" style="width:'+Math.round(v.n/maksKat*100)+'%"></div></div></div>';
     }).join("")+
-    '<p class="small muted">Total jam tercatat periode ini: <b>'+fmtDurasi(totalMenit(dalam.map(function(x){return x.a;})))+'</b> (jumlah durasi semua aktivitas).</p></div>';
-  html+='<div class="card"><h3>📍 Lokasi / Pelanggan Terbanyak</h3>'+
+    '<p class="small muted">Total jam tercatat periode ini: <b>'+fmtDurasi(totalMenit(dalam.map(function(x){return x.a;})))+'</b> (jumlah durasi aktivitas rentang jam; aktivitas satu jam saja seperti kehadiran tidak dihitung durasi).</p></div>';
+  html+='<div class="card"><h3>📍 Lokasi / Ruangan / Pihak Terbanyak</h3>'+
     (lokasiUrut.length?lokasiUrut.map(function(l,i){
       return '<div class="item" style="margin-bottom:8px"><div class="row"><h4 style="flex:1">'+(i+1)+'. '+esc(l)+'</h4>'+
         '<span class="pill pill-green">'+perLokasi[l]+' aktivitas</span></div></div>';
-    }).join(""):'<p class="small muted">Belum ada lokasi/pelanggan yang diisi pada periode ini.</p>')+'</div>';
+    }).join(""):'<p class="small muted">Belum ada lokasi/ruangan/pihak yang diisi pada periode ini.</p>')+'</div>';
   html+='<div class="card"><h3>⏭️ Tindak Lanjut</h3><dl class="kv">'+
     kv("Selesai pada periode ini",tindakSelesai+" tindak lanjut")+
     kv("Belum tuntas (semua hari)",tindakBelum+" tindak lanjut")+'</dl>'+
@@ -998,7 +1058,7 @@ function laporanHTML(tgl){
   var d=getDay(tgl), acts=aktivitasHari(tgl), r=ringkasanHari(tgl);
   var u=currentUser();
   var html='<div class="rpt"><div class="kop">'+
-    '<div class="org">Daily Activities · Pelaporan Harian Agronomis</div>'+
+    '<div class="org">Daily Activities · Pelaporan Harian Kegiatan Kantor</div>'+
     '<h1>Laporan Harian</h1>'+
     '<div class="tgl">'+esc(fmtTgl(tgl))+' · Status: '+esc(statusHari(tgl))+
     (u?' · Oleh: '+esc(u.nama)+' ('+esc(u.jabatan)+')':'')+'</div></div>'+
@@ -1014,8 +1074,9 @@ function laporanHTML(tgl){
     html+='<table><thead><tr><th style="width:15%">Jam</th><th style="width:24%">Kegiatan</th>'+
       '<th>Hasil</th><th style="width:14%">Status</th></tr></thead><tbody>'+
       acts.map(function(a){
-        return '<tr><td>'+esc(a.mulai.replace(":", "."))+'–'+esc(a.selesai.replace(":", "."))+
-          '<br><span style="color:#5a6a55">'+fmtDurasi(durasiMenit(a))+'</span></td>'+
+        return '<tr><td>'+esc(fmtJam(a))+
+          ((a.titikWaktu||!a.selesai)?'<br><span style="color:#5a6a55">satu jam saja</span>'
+            :'<br><span style="color:#5a6a55">'+fmtDurasi(durasiMenit(a))+'</span>')+'</td>'+
           '<td><b>'+esc(a.nama)+'</b><br><span style="color:#5a6a55">'+esc(a.kategori)+
           (a.lokasi?'<br>'+esc(a.lokasi):'')+'</span></td>'+
           '<td>'+(a.hasil?esc(a.hasil):'—')+
@@ -1054,7 +1115,7 @@ function ringkasanWA(tgl){
     "Status: "+statusHari(tgl)+" · "+r.total+" aktivitas · "+fmtDurasi(r.menit)+" tercatat",""];
   if(!acts.length) baris.push("Belum ada aktivitas tercatat.");
   acts.forEach(function(a,i){
-    baris.push((i+1)+". "+a.mulai.replace(":", ".")+"–"+a.selesai.replace(":", ".")+" "+a.nama+
+    baris.push((i+1)+". "+fmtJam(a)+" "+a.nama+
       " ("+a.kategori+", "+a.status+")"+(a.lokasi?" — "+a.lokasi:""));
     if(a.hasil) baris.push("   Hasil: "+a.hasil);
     if(a.kendala) baris.push("   Kendala: "+a.kendala);
@@ -1106,13 +1167,13 @@ function salinWAmanual(teks,selesai){
 function barisData(){
   return semuaAktivitas().map(function(x){
     var a=x.a;
-    return [x.tgl,a.mulai,a.selesai,fmtDurasi(durasiMenit(a)),a.kategori,a.nama,a.lokasi,
+    return [x.tgl,a.mulai,a.selesai||"",(a.titikWaktu||!a.selesai)?"—":fmtDurasi(durasiMenit(a)),a.kategori,a.nama,a.lokasi,
       a.hasil,a.kendala,a.tindakLanjut,a.tindakTarget,
       a.tindakLanjut?(a.tindakSelesai?"Tuntas":"Belum tuntas"):"",a.status];
   });
 }
 var KOLOM_DATA=["Tanggal","Jam Mulai","Jam Selesai","Durasi","Kategori","Nama Kegiatan",
-  "Lokasi/Pelanggan/Kebun","Hasil","Kendala","Tindak Lanjut","Target Tindak Lanjut","Status Tindak Lanjut","Status Aktivitas"];
+  "Lokasi/Ruangan/Pihak Terkait","Hasil","Kendala","Tindak Lanjut","Target Tindak Lanjut","Status Tindak Lanjut","Status Aktivitas"];
 function eksporCSV(){
   var rows=barisData();
   if(!rows.length){ toast("Belum ada data aktivitas untuk diekspor."); return; }
@@ -1236,7 +1297,7 @@ function viewLainnya(){
     '<button class="btn btn-danger" data-action="logout" type="button">Keluar</button></div></div>';
   html+='<div class="card"><h3>💾 Backup Terpadu</h3>'+
     '<p class="small" style="line-height:1.7">Data saat ini: <b>'+esc(ringkasanData(state))+'</b>. '+
-    'Backup berisi seluruh hari, aktivitas, foto, kesimpulan, dan checklist, dilengkapi checksum SHA-256 untuk memastikan file tidak rusak/berubah. '+
+    'Backup berisi seluruh hari, aktivitas, foto, kesimpulan, kategori manual, dan checklist, dilengkapi checksum SHA-256 untuk memastikan file tidak rusak/berubah. '+
     'Akun, password, sesi, dan log aktivitas <b>tidak</b> ikut file backup.</p>'+
     '<div class="row" style="margin-top:12px">'+
     '<button class="btn btn-primary" data-action="backup-download" type="button">⬇️ Unduh Backup</button>'+
@@ -1271,7 +1332,7 @@ function viewLainnya(){
     '<div class="row"><button class="btn btn-primary" data-action="cek-update" type="button">↻ Cek Update</button>'+
     '<span class="small muted">Saat online, versi terbaru terpasang otomatis pada pembukaan berikutnya.</span></div></div>';
   html+='<div class="card" style="border-color:#e3b3aa"><h3 style="color:var(--red)">⚠️ Reset Data</h3>'+
-    '<p class="small" style="line-height:1.7">Mengosongkan <b>semua</b> hari, aktivitas, foto, kesimpulan, checklist, dan snapshot lokal kembali ke nol. '+
+    '<p class="small" style="line-height:1.7">Mengosongkan <b>semua</b> hari, aktivitas, foto, kesimpulan, kategori manual (kembali ke kategori bawaan kantor), checklist, dan snapshot lokal kembali ke nol. '+
     'Akun login, sesi, dan log aktivitas <b>tidak</b> ikut terhapus. Buat backup dulu bila data masih diperlukan.</p>'+
     '<div class="row" style="margin-top:12px"><button class="btn btn-danger" data-action="reset-data" type="button">🗑️ Reset Kosongkan Semua Data</button></div></div>';
   return html;
@@ -1299,7 +1360,7 @@ function previewRestore(paket,sumber){
       "Sumber: "+esc(sumber)+". Data saat ini akan <b>diganti</b> dengan isi backup ini. Akun, sesi, dan log tidak berubah.")+
       '<dl class="kv">'+
       kv("Checksum",csOk===null?"Tidak ada di file":(csOk?"✓ Cocok (SHA-256)":"✕ TIDAK cocok — file mungkin rusak/berubah"))+
-      kv("Isi backup",hitung.hari+" hari terisi · "+hitung.aktivitas+" aktivitas · "+hitung.foto+" foto · "+hitung.tindakBelum+" tindak lanjut belum tuntas")+
+      kv("Isi backup",hitung.hari+" hari terisi · "+hitung.aktivitas+" aktivitas · "+hitung.foto+" foto · "+hitung.tindakBelum+" tindak lanjut belum tuntas · "+hitung.kategoriCustom+" kategori manual")+
       kv("Data saat ini",sekarang.hari+" hari terisi · "+sekarang.aktivitas+" aktivitas · "+sekarang.foto+" foto")+
       '</dl>'+
       '<div class="row"><button class="btn btn-primary" id="restoreOk" type="button">✔ Pulihkan Data Ini</button>'+
@@ -1333,7 +1394,7 @@ function viewLogin(){
     '<button class="pw-toggle" type="button" id="pwToggle">Lihat</button></span></label>'+
     '<button class="btn btn-primary btn-block" type="submit" style="min-height:50px;font-size:15.5px">Masuk</button>'+
     '</form>'+
-    '<p class="small muted" style="text-align:center;margin-top:16px;line-height:1.7">Daily Activities v'+APP_VERSION+' · pelaporan harian, data kosong siap diisi setelah masuk.</p>'+
+    '<p class="small muted" style="text-align:center;margin-top:16px;line-height:1.7">Daily Activities v'+APP_VERSION+' · pelaporan kegiatan kantor, data kosong siap diisi setelah masuk.</p>'+
     '</div></div>';
 }
 function viewInfoLogin(){
@@ -1559,7 +1620,7 @@ function handleAction(b){
     var a=d?d.aktivitas.filter(function(x){return x.id===id;})[0]:null;
     if(!a) return;
     confirmSheet("Hapus aktivitas ini?",
-      '"'+esc(a.nama)+'" ('+esc(a.mulai.replace(":", "."))+'–'+esc(a.selesai.replace(":", "."))+') pada '+esc(fmtTglSingkat(tglAktif))+' akan dihapus permanen dari perangkat ini.',
+      '"'+esc(a.nama)+'" ('+esc(fmtJam(a))+') pada '+esc(fmtTglSingkat(tglAktif))+' akan dihapus permanen dari perangkat ini.',
       "Ya, Hapus",function(){
         d.aktivitas=d.aktivitas.filter(function(x){return x.id!==id;});
         save();
@@ -1594,20 +1655,20 @@ function handleAction(b){
       tglAktif=hariIni; go("hariIni"); return;
     }
     confirmSheet("Tandai tindak lanjut selesai?",
-      '"'+esc(asal.tindakLanjut)+'" akan ditandai tuntas dan tercatat sebagai aktivitas Follow-up baru hari ini ('+esc(fmtTglSingkat(hariIni))+').',
+      '"'+esc(asal.tindakLanjut)+'" akan ditandai tuntas dan tercatat sebagai aktivitas Komunikasi &amp; Follow-up baru hari ini ('+esc(fmtTglSingkat(hariIni))+').',
       "Ya, Tandai Selesai",function(){
         asal.tindakSelesai=true; asal.tindakSelesaiTgl=hariIni; asal.diubahPada=new Date().toISOString();
         var acts=aktivitasHari(hariIni);
-        var mulai=acts.length?acts[acts.length-1].selesai:nowTime();
+        var mulai=acts.length?(acts[acts.length-1].selesai||acts[acts.length-1].mulai):nowTime();
         var selesai=nowTime();
         if(menitDari(selesai)<menitDari(mulai)) selesai=mulai;
         dHariIni.aktivitas.push({
-          id:uid(),mulai:mulai,selesai:selesai,kategori:"Follow-up",
+          id:uid(),mulai:mulai,selesai:selesai,kategori:"Komunikasi & Follow-up",
           nama:"Tindak lanjut: "+asal.tindakLanjut,
           lokasi:asal.lokasi,
           hasil:"Tindak lanjut dari "+fmtTglSingkat(tglAsal)+" (kegiatan \""+asal.nama+"\") selesai.",
           kendala:"",tindakLanjut:"",tindakTarget:"",tindakSelesai:false,tindakSelesaiTgl:"",
-          status:"Selesai",foto:null,dibuatPada:new Date().toISOString(),diubahPada:new Date().toISOString()
+          titikWaktu:false,status:"Selesai",foto:null,dibuatPada:new Date().toISOString(),diubahPada:new Date().toISOString()
         });
         save();
         addLog("Data","Tindak lanjut selesai",'"'+asal.tindakLanjut+'" dari '+fmtTglSingkat(tglAsal)+" tuntas "+fmtTglSingkat(hariIni)+".");
@@ -1658,7 +1719,7 @@ function handleAction(b){
   else if(act==="cek-update") cekUpdate();
   else if(act==="reset-data"){
     confirmSheet("Reset kosongkan semua data?",
-      "Semua hari, aktivitas, foto, kesimpulan, checklist, dan snapshot lokal akan dihapus kembali ke nol. "+
+      "Semua hari, aktivitas, foto, kesimpulan, kategori manual, checklist, dan snapshot lokal akan dihapus kembali ke nol. "+
       "Akun login, sesi, dan log aktivitas tidak ikut terhapus. Tindakan ini tidak bisa dibatalkan.",
       "Ya, Reset Semua Data",function(){
         state=stateKosong(); save();
@@ -1734,13 +1795,84 @@ function bindView(){
   }
   var formAkt=document.getElementById("formAktivitas");
   if(formAkt){
-    Array.prototype.forEach.call(formAkt.querySelectorAll("[data-chip-kategori]"),function(c){
-      c.addEventListener("click",function(){
-        formCtx.kategori=c.getAttribute("data-chip-kategori");
-        Array.prototype.forEach.call(formAkt.querySelectorAll("[data-chip-kategori]"),function(x){
-          x.classList.toggle("on",x===c);
+    function setJenisWaktu(jenis){
+      formCtx.jenisWaktu=jenis;
+      Array.prototype.forEach.call(formAkt.querySelectorAll("[data-jenis-waktu]"),function(x){
+        x.classList.toggle("on",x.getAttribute("data-jenis-waktu")===jenis);
+      });
+      var wrap=document.getElementById("wrapJamSelesai");
+      var inpSelesai=document.getElementById("jamSelesaiInp");
+      if(wrap) wrap.style.display=jenis==="titik"?"none":"";
+      if(inpSelesai){ if(jenis==="titik") inpSelesai.removeAttribute("required"); else inpSelesai.setAttribute("required",""); }
+      var labelMulai=formAkt.querySelector("#jamMulaiInp");
+      if(labelMulai&&labelMulai.closest("label")) labelMulai.closest("label").querySelector("span").textContent=jenis==="titik"?"Jam *":"Jam mulai *";
+    }
+    Array.prototype.forEach.call(formAkt.querySelectorAll("[data-jenis-waktu]"),function(c){
+      c.addEventListener("click",function(){ setJenisWaktu(c.getAttribute("data-jenis-waktu")); });
+    });
+    function bindChipKategori(){
+      Array.prototype.forEach.call(formAkt.querySelectorAll("[data-chip-kategori]"),function(c){
+        c.addEventListener("click",function(){
+          formCtx.kategori=c.getAttribute("data-chip-kategori");
+          Array.prototype.forEach.call(formAkt.querySelectorAll("[data-chip-kategori]"),function(x){
+            x.classList.toggle("on",x===c);
+          });
+          if(formCtx.kategori==="Kehadiran") setJenisWaktu("titik");
         });
       });
+      Array.prototype.forEach.call(formAkt.querySelectorAll("[data-hapus-kategori]"),function(c){
+        c.addEventListener("click",function(){
+          var namaKat=c.getAttribute("data-hapus-kategori");
+          confirmSheet("Hapus kategori dari pilihan?",
+            'Kategori "'+esc(namaKat)+'" akan dihapus dari daftar pilihan. Aktivitas yang sudah memakainya tidak ikut terhapus dan tetap menampilkan kategori itu.',
+            "Ya, Hapus dari Pilihan",function(){
+              state.kategoriCustom=(state.kategoriCustom||[]).filter(function(k){
+                return k.toLowerCase()!==namaKat.toLowerCase();
+              });
+              save();
+              if(daftarKategori().indexOf(formCtx.kategori)<0) formCtx.kategori="Lainnya";
+              document.getElementById("chipKategori").innerHTML=chipKategoriHTML();
+              bindChipKategori();
+              addLog("Data","Kategori manual dihapus",'Kategori "'+namaKat+'" dihapus dari pilihan.');
+              toast("🗑️ Kategori \""+namaKat+"\" dihapus dari pilihan.");
+            });
+        });
+      });
+      var btnTambah=document.getElementById("btnTambahKategori");
+      if(btnTambah) btnTambah.addEventListener("click",function(){
+        var box=document.getElementById("tambahKategoriBox");
+        box.classList.add("show");
+        var inp=document.getElementById("kategoriBaruInp");
+        inp.value=""; inp.focus();
+      });
+    }
+    bindChipKategori();
+    var btnBatalKat=document.getElementById("btnBatalKategori");
+    if(btnBatalKat) btnBatalKat.addEventListener("click",function(){
+      document.getElementById("tambahKategoriBox").classList.remove("show");
+    });
+    var btnSimpanKat=document.getElementById("btnSimpanKategori");
+    if(btnSimpanKat) btnSimpanKat.addEventListener("click",function(){
+      var inp=document.getElementById("kategoriBaruInp");
+      var namaKat=String(inp.value||"").trim().replace(/\s+/g," ");
+      var err=document.getElementById("formErr");
+      function gagalKat(msg){ err.textContent=msg; err.classList.add("show"); inp.focus(); }
+      if(!namaKat) return gagalKat("Nama kategori baru wajib diisi.");
+      var duplikat=daftarKategori().filter(function(k){ return k.toLowerCase()===namaKat.toLowerCase(); })[0];
+      if(duplikat) return gagalKat('Kategori "'+duplikat+'" sudah ada di pilihan. Pilih kategori itu saja.');
+      state.kategoriCustom=(state.kategoriCustom||[]).concat([namaKat]);
+      save();
+      formCtx.kategori=namaKat;
+      document.getElementById("chipKategori").innerHTML=chipKategoriHTML();
+      bindChipKategori();
+      document.getElementById("tambahKategoriBox").classList.remove("show");
+      err.classList.remove("show");
+      addLog("Data","Kategori manual ditambah",'Kategori "'+namaKat+'" masuk pilihan kategori.');
+      toast("✅ Kategori \""+namaKat+"\" ditambah dan terpilih.");
+    });
+    var inpKatBaru=document.getElementById("kategoriBaruInp");
+    if(inpKatBaru) inpKatBaru.addEventListener("keydown",function(e){
+      if(e.key==="Enter"){ e.preventDefault(); document.getElementById("btnSimpanKategori").click(); }
     });
     Array.prototype.forEach.call(formAkt.querySelectorAll("[data-chip-status]"),function(c){
       c.addEventListener("click",function(){
