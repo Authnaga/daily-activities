@@ -186,8 +186,8 @@ textarea.wa-text{width:100%;border:1px solid var(--line);border-radius:11px;padd
 .rpt table{width:100%;border-collapse:collapse;font-size:11pt}
 .rpt th{background:#14532d;color:#fff;text-align:left;padding:7px 8px;font-family:Arial,sans-serif;font-size:10pt}
 .rpt td{border-bottom:1px solid #d8e2d4;padding:7px 8px;vertical-align:top}
-.rpt .ringkas{display:flex;gap:10px;margin:12px 0}
-.rpt .ringkas div{flex:1;border:1.5px solid #cfe3d4;border-radius:8px;padding:9px;text-align:center}
+.rpt .ringkas{display:flex;flex-wrap:wrap;gap:10px;margin:12px 0}
+.rpt .ringkas div{flex:1;min-width:92px;border:1.5px solid #cfe3d4;border-radius:8px;padding:9px;text-align:center}
 .rpt .ringkas b{display:block;font-size:16pt;color:#177245}
 .rpt .ringkas span{font-size:9.5pt;color:#5a6a55;font-family:Arial,sans-serif}
 .rpt img.foto{max-width:100%;max-height:70mm;border-radius:6px;margin:6px 0}
@@ -203,7 +203,7 @@ textarea.wa-text{width:100%;border:1px solid var(--line);border-radius:11px;padd
       <h1>Daily Activities</h1>
       <div class="sub">Pelaporan harian kegiatan kantor</div>
     </div>
-    <span class="ver-badge" id="verBadge">v1.1.1</span>
+    <span class="ver-badge" id="verBadge">v1.2.0</span>
     <div class="top-actions">
       <span class="autosave"><span class="dot"></span><span id="autosaveTxt">Data lokal</span></span>
       <span id="userBar"></span>
@@ -217,7 +217,7 @@ textarea.wa-text{width:100%;border:1px solid var(--line);border-radius:11px;padd
 <div id="printArea"></div>
 <script>
 "use strict";
-/* ================= Daily Activities v1.1.1 =================
+/* ================= Daily Activities v1.2.0 =================
    Sistem pelaporan harian standalone (terpisah dari Daily Report
    yang untuk perjalanan). Tanpa menu Persiapan. 1 hari = 1 laporan,
    isinya timeline aktivitas. Login lokal + Info Login + Kelola
@@ -225,7 +225,7 @@ textarea.wa-text{width:100%;border:1px solid var(--line);border-radius:11px;padd
    terpisah dari data kegiatan. Real kosong: pertama dibuka tanpa
    data contoh sama sekali. Semua data lokal di perangkat
    (localStorage), offline penuh tanpa CDN/font eksternal. */
-var APP_VERSION = "1.1.1";
+var APP_VERSION = "1.2.0";
 var LS_KEY = "daily-activities-v1";
 var LS_SNAP = "daily-activities-snapshots-v1";
 var LS_AUTH = "daily-activities-auth-v1";
@@ -243,6 +243,7 @@ var CHECKLIST_DEF = [
   ["catat","Catat aktivitas","Tambah aktivitas hari ini, pastikan muncul di timeline."],
   ["kategori-manual","Tambah kategori manual","Tambah kategori sendiri di form, pastikan masuk pilihan dan tetap ada setelah aplikasi dibuka lagi."],
   ["satu-jam","Kehadiran satu jam saja","Catat kehadiran dengan mode Satu jam saja, pastikan tampil satu jam di timeline dan laporan."],
+  ["laporan-rentang","Laporan rentang tanggal","Di Laporan & Ekspor pilih Rentang Tanggal, lalu cek pratinjau dan unduhan berisi tanggal dalam rentang saja."],
   ["edit","Edit, salin & hapus","Ubah satu aktivitas, salin/duplikat, lalu hapus salinannya."],
   ["kamera","Kamera foto bukti","Ambil foto langsung dari kamera HP pada form aktivitas."],
   ["galeri","Foto dari galeri","Pilih foto yang sudah ada di galeri HP."],
@@ -1023,91 +1024,186 @@ function viewRekap(){
 /* ================= LAPORAN & EKSPOR =================
    Output Desain A Formal Kop Hijau. PDF lewat cetak browser
    (print CSS), Word .doc dari HTML yang sama, tanpa library luar. */
+var laporanMode="rentang";
 var laporanTgl=todayISO();
+var laporanDari=todayISO(), laporanSampai=todayISO();
+var laporanBanyak=[], laporanBanyakInp=todayISO(), laporanPesan="";
+function selisihHari(a,b){ return Math.round((parseISO(b)-parseISO(a))/86400000); }
+function pilihanLaporan(){
+  if(laporanMode==="satu"){
+    if(!validISODate(laporanTgl)) return {ok:false,pesan:"Pilih tanggal laporan dulu."};
+    return {ok:true,mode:"satu",dates:[laporanTgl],judul:"Laporan Harian",
+      label:fmtTgl(laporanTgl),slug:laporanTgl};
+  }
+  if(laporanMode==="banyak"){
+    var dates=laporanBanyak.slice().sort();
+    if(!dates.length) return {ok:false,pesan:"Pilih minimal 1 tanggal, lalu tekan Tambah Tanggal."};
+    return {ok:true,mode:"banyak",dates:dates,judul:"Laporan Kegiatan",
+      label:dates.length+" tanggal: "+dates.map(function(t){return fmtTglSingkat(t);}).join(", "),
+      slug:dates.length<=3?dates.join("_"):dates[0]+"_"+dates[dates.length-1]+"_"+dates.length+"-tanggal"};
+  }
+  if(!validISODate(laporanDari)||!validISODate(laporanSampai))
+    return {ok:false,pesan:"Isi tanggal Dari dan Sampai dulu."};
+  if(laporanSampai<laporanDari)
+    return {ok:false,pesan:"Tanggal Sampai tidak boleh sebelum tanggal Dari. Periksa lagi rentangnya."};
+  var n=selisihHari(laporanDari,laporanSampai)+1;
+  if(n>92) return {ok:false,pesan:"Rentang maksimal 92 hari (sekarang "+n+" hari). Persempit rentangnya."};
+  var ds=[];
+  for(var i=0;i<n;i++) ds.push(addDays(laporanDari,i));
+  return {ok:true,mode:"rentang",dates:ds,judul:"Laporan Kegiatan",
+    label:fmtTglSingkat(laporanDari)+" – "+fmtTglSingkat(laporanSampai)+" ("+n+" hari)",
+    slug:laporanDari+"_sd_"+laporanSampai};
+}
+function laporanSiap(){
+  var sel=pilihanLaporan();
+  if(!sel.ok){ toast("⚠️ "+sel.pesan); return null; }
+  return sel;
+}
 function viewLaporan(){
+  var sel=pilihanLaporan();
   var html='<h2 class="view-title">Laporan &amp; Ekspor</h2>'+
-    '<p class="view-sub">Laporan harian Desain A Formal Kop Hijau untuk tanggal terpilih, plus ringkasan WhatsApp, Excel/CSV, dan ZIP foto.</p>'+
+    '<p class="view-sub">Laporan Desain A Formal Kop Hijau untuk satu tanggal, rentang tanggal, atau banyak tanggal, plus ringkasan WhatsApp, Excel/CSV, dan ZIP foto.</p>'+
     '<div class="card"><h3>🗓️ Tanggal Laporan</h3>'+
-    fld("Tanggal",'<input type="date" id="laporanTglInp" value="'+esc(laporanTgl)+'">')+
-    '<div class="row"><button class="btn btn-sm" data-action="laporan-hari-ini" type="button">Hari Ini</button>'+
-    '<button class="btn btn-sm" data-action="kal-klik" data-tgl="'+esc(laporanTgl)+'" type="button">Buka di Hari Ini</button></div></div>'+
-    '<div class="card"><h3>📄 Laporan Harian</h3>'+
+    '<div class="seg">'+
+    [["satu","Satu Tanggal"],["rentang","Rentang Tanggal"],["banyak","Banyak Tanggal"]].map(function(m){
+      return '<button type="button" data-action="laporan-mode" data-mode="'+m[0]+'" class="'+(laporanMode===m[0]?"on":"")+'">'+m[1]+'</button>';
+    }).join("")+'</div>';
+  if(laporanMode==="satu"){
+    html+=fld("Tanggal",'<input type="date" id="laporanTglInp" value="'+esc(laporanTgl)+'">')+
+      '<div class="row"><button class="btn btn-sm" data-action="laporan-hari-ini" type="button">Hari Ini</button>'+
+      '<button class="btn btn-sm" data-action="kal-klik" data-tgl="'+esc(laporanTgl)+'" type="button">Buka di Hari Ini</button></div>';
+  }else if(laporanMode==="rentang"){
+    html+='<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">'+
+      fld("Dari",'<input type="date" id="laporanDariInp" value="'+esc(laporanDari)+'">')+
+      fld("Sampai",'<input type="date" id="laporanSampaiInp" value="'+esc(laporanSampai)+'">')+'</div>'+
+      '<div class="chips" style="margin-top:4px">'+
+      [["hari-ini","Hari Ini"],["kemarin","Kemarin"],["7-hari","7 Hari Terakhir"],["bulan-ini","Bulan Ini"]].map(function(pr){
+        return '<button class="chip" type="button" data-action="laporan-preset" data-preset="'+pr[0]+'">'+pr[1]+'</button>';
+      }).join("")+'</div>';
+  }else{
+    html+='<div style="display:grid;grid-template-columns:1fr auto;gap:10px;align-items:end">'+
+      fld("Tanggal",'<input type="date" id="laporanBanyakInp" value="'+esc(laporanBanyakInp)+'">')+
+      '<button class="btn btn-primary" data-action="laporan-banyak-tambah" type="button" style="margin-bottom:12px">＋ Tambah Tanggal</button></div>';
+    if(laporanBanyak.length){
+      html+='<div class="chips">'+laporanBanyak.slice().sort().map(function(t){
+        return '<span class="chip-wrap"><span class="chip on">'+esc(fmtTglSingkat(t))+'</span>'+
+          '<button class="chip-x" type="button" data-action="laporan-banyak-hapus" data-tgl="'+esc(t)+'" aria-label="Hapus '+esc(fmtTglSingkat(t))+'">×</button></span>';
+      }).join("")+'</div>'+
+      '<div class="row"><button class="btn btn-sm" data-action="laporan-banyak-kosong" type="button">Kosongkan</button></div>';
+    }
+  }
+  if(laporanPesan) html+='<p class="small" style="color:var(--red);margin-top:10px">'+esc(laporanPesan)+'</p>';
+  if(sel.ok) html+='<p class="small muted" style="margin-top:10px">Terpilih: <b>'+esc(sel.label)+'</b>. Semua pratinjau dan unduhan di bawah mengikuti tanggal ini.</p>';
+  else if(laporanMode!=="satu") html+='<p class="small" style="color:var(--red);margin-top:10px">'+esc(sel.pesan)+'</p>';
+  html+='</div>'+
+    '<div class="card"><h3>📄 '+(sel.ok?esc(sel.judul):"Laporan")+'</h3>'+
     '<p class="small muted" style="margin-bottom:12px;line-height:1.65">Pratinjau di bawah sama dengan hasil cetak PDF dan Word. PDF dibuat lewat menu cetak browser (pilih "Simpan sebagai PDF").</p>'+
     '<div class="row">'+
     '<button class="btn btn-primary" data-action="ekspor-pdf" type="button">🖨️ Cetak / PDF</button>'+
     '<button class="btn" data-action="ekspor-word" type="button">📝 Word (.doc)</button></div>'+
     '<hr class="sep"><div id="laporanPreview" style="border:1px solid var(--line);border-radius:12px;padding:16px;overflow:auto">'+
-    laporanHTML(laporanTgl)+'</div></div>'+
+    (sel.ok?laporanHTML(sel):'<p class="small" style="color:var(--red)">'+esc(sel.pesan)+'</p>')+'</div></div>'+
     '<div class="card"><h3>💬 Ringkasan WhatsApp</h3>'+
-    '<textarea class="wa-text" id="waText" readonly>'+esc(ringkasanWA(laporanTgl))+'</textarea>'+
+    '<textarea class="wa-text" id="waText" readonly>'+esc(sel.ok?ringkasanWA(sel):sel.pesan)+'</textarea>'+
     '<div class="row" style="margin-top:10px"><button class="btn btn-primary" data-action="salin-wa" type="button">📋 Salin Ringkasan</button></div></div>'+
     '<div class="card"><h3>📊 Data &amp; Foto</h3>'+
-    '<p class="small muted" style="margin-bottom:12px;line-height:1.65">Excel/CSV berisi seluruh aktivitas semua tanggal. ZIP foto berisi foto bukti tanggal terpilih plus ringkasan laporan.</p>'+
+    '<p class="small muted" style="margin-bottom:12px;line-height:1.65">Excel/CSV dan ZIP foto berisi aktivitas dan foto bukti dari tanggal terpilih saja.</p>'+
     '<div class="row">'+
     '<button class="btn" data-action="ekspor-excel" type="button">⬇️ Excel (.xls)</button>'+
     '<button class="btn" data-action="ekspor-csv" type="button">⬇️ CSV</button>'+
     '<button class="btn" data-action="ekspor-zip" type="button">🗜️ ZIP Foto</button></div></div>';
   return html;
 }
-function laporanHTML(tgl){
-  var d=getDay(tgl), acts=aktivitasHari(tgl), r=ringkasanHari(tgl);
+function tabelAktivitasHTML(acts){
+  return '<table><thead><tr><th style="width:15%">Jam</th><th style="width:24%">Kegiatan</th>'+
+    '<th>Hasil</th><th style="width:14%">Status</th></tr></thead><tbody>'+
+    acts.map(function(a){
+      return '<tr><td>'+esc(fmtJam(a))+
+        ((a.titikWaktu||!a.selesai)?'<br><span style="color:#5a6a55">satu jam saja</span>'
+          :'<br><span style="color:#5a6a55">'+fmtDurasi(durasiMenit(a))+'</span>')+'</td>'+
+        '<td><b>'+esc(a.nama)+'</b><br><span style="color:#5a6a55">'+esc(a.kategori)+
+        (a.lokasi?'<br>'+esc(a.lokasi):'')+'</span></td>'+
+        '<td>'+(a.hasil?esc(a.hasil):'—')+
+        (a.kendala?'<br><b>Kendala:</b> '+esc(a.kendala):'')+
+        (a.tindakLanjut?'<br><b>Tindak lanjut:</b> '+esc(a.tindakLanjut)+
+          (a.tindakTarget?' (target '+esc(fmtTglSingkat(a.tindakTarget))+')':'')+
+          (a.tindakSelesai?' — tuntas':''):'')+'</td>'+
+        '<td>'+esc(a.status)+'</td></tr>';
+    }).join("")+'</tbody></table>';
+}
+function laporanHTML(sel){
+  var multi=sel.mode!=="satu";
   var u=currentUser();
+  var total=0, selesai=0, hariTerisi=0, tindakBelum=0;
+  sel.dates.forEach(function(tgl){
+    var r=ringkasanHari(tgl);
+    total+=r.total; selesai+=r.selesai; tindakBelum+=r.tindak.length;
+    if(r.total||(getDay(tgl)&&getDay(tgl).terkunci)) hariTerisi++;
+  });
   var html='<div class="rpt"><div class="kop">'+
     '<div class="org">Daily Activities · Pelaporan Harian Kegiatan Kantor</div>'+
-    '<h1>Laporan Harian</h1>'+
-    '<div class="tgl">'+esc(fmtTgl(tgl))+' · Status: '+esc(statusHari(tgl))+
+    '<h1>'+esc(sel.judul)+'</h1>'+
+    '<div class="tgl">'+esc(sel.label)+
+    (multi?'':' · Status: '+esc(statusHari(sel.dates[0])))+
     (u?' · Oleh: '+esc(u.nama)+' ('+esc(u.jabatan)+')':'')+'</div></div>'+
-    '<div class="ringkas">'+
-    '<div><b>'+r.total+'</b><span>Aktivitas</span></div>'+
-    '<div><b>'+r.selesai+'</b><span>Selesai</span></div>'+
-    '<div><b>'+r.tindak.length+'</b><span>Tindak lanjut</span></div></div>';
-  html+='<h2>Rincian Aktivitas</h2>';
-  if(!acts.length){
-    html+='<p>Belum ada aktivitas tercatat pada tanggal ini.</p>';
+    '<div class="ringkas">';
+  if(multi){
+    html+='<div><b>'+sel.dates.length+'</b><span>Hari terpilih</span></div>'+
+      '<div><b>'+hariTerisi+'</b><span>Hari terisi</span></div>'+
+      '<div><b>'+total+'</b><span>Total aktivitas</span></div>'+
+      '<div><b>'+selesai+'</b><span>Selesai</span></div>'+
+      '<div><b>'+tindakBelum+'</b><span>Tindak lanjut belum tuntas</span></div>';
   }else{
-    html+='<table><thead><tr><th style="width:15%">Jam</th><th style="width:24%">Kegiatan</th>'+
-      '<th>Hasil</th><th style="width:14%">Status</th></tr></thead><tbody>'+
-      acts.map(function(a){
-        return '<tr><td>'+esc(fmtJam(a))+
-          ((a.titikWaktu||!a.selesai)?'<br><span style="color:#5a6a55">satu jam saja</span>'
-            :'<br><span style="color:#5a6a55">'+fmtDurasi(durasiMenit(a))+'</span>')+'</td>'+
-          '<td><b>'+esc(a.nama)+'</b><br><span style="color:#5a6a55">'+esc(a.kategori)+
-          (a.lokasi?'<br>'+esc(a.lokasi):'')+'</span></td>'+
-          '<td>'+(a.hasil?esc(a.hasil):'—')+
-          (a.kendala?'<br><b>Kendala:</b> '+esc(a.kendala):'')+
-          (a.tindakLanjut?'<br><b>Tindak lanjut:</b> '+esc(a.tindakLanjut)+
-            (a.tindakTarget?' (target '+esc(fmtTglSingkat(a.tindakTarget))+')':'')+
-            (a.tindakSelesai?' — tuntas':''):'')+'</td>'+
-          '<td>'+esc(a.status)+'</td></tr>';
-      }).join("")+'</tbody></table>';
-    var berfoto=acts.filter(function(a){return a.foto;});
-    if(berfoto.length){
-      html+='<h2>Lampiran Foto</h2>'+berfoto.map(function(a){
-        return '<p><b>'+esc(a.mulai.replace(":", "."))+' · '+esc(a.nama)+'</b></p>'+
-          '<img class="foto" src="'+a.foto+'" alt="Foto bukti '+esc(a.nama)+'">';
-      }).join("");
-    }
+    var r0=ringkasanHari(sel.dates[0]);
+    html+='<div><b>'+r0.total+'</b><span>Aktivitas</span></div>'+
+      '<div><b>'+r0.selesai+'</b><span>Selesai</span></div>'+
+      '<div><b>'+r0.tindak.length+'</b><span>Tindak lanjut</span></div>';
   }
-  html+='<h2>Kesimpulan</h2><p>'+(d&&d.kesimpulan?esc(d.kesimpulan):'—')+'</p>';
-  html+='<h2>Tindak Lanjut</h2>';
-  if(r.tindak.length){
-    html+='<ul>'+r.tindak.map(function(a){
-      return '<li>'+esc(a.tindakLanjut)+(a.tindakTarget?' (target '+esc(fmtTglSingkat(a.tindakTarget))+')':'')+
-        ' <span style="color:#5a6a55">— dari kegiatan "'+esc(a.nama)+'"</span></li>';
-    }).join("")+'</ul>';
-  }else{
-    html+='<p>Tidak ada tindak lanjut yang belum tuntas dari hari ini.</p>';
+  html+='</div>';
+  sel.dates.forEach(function(tgl){
+    var d=getDay(tgl), acts=aktivitasHari(tgl), r=ringkasanHari(tgl);
+    html+=multi?'<h2>'+esc(fmtTgl(tgl))+' · '+esc(statusHari(tgl))+'</h2>':'<h2>Rincian Aktivitas</h2>';
+    if(!acts.length){
+      html+='<p>'+(multi?'Tidak ada aktivitas tercatat.':'Belum ada aktivitas tercatat pada tanggal ini.')+'</p>';
+    }else{
+      html+=tabelAktivitasHTML(acts);
+      var berfoto=acts.filter(function(a){return a.foto;});
+      if(berfoto.length){
+        html+='<h2>Lampiran Foto'+(multi?' · '+esc(fmtTglSingkat(tgl)):'')+'</h2>'+berfoto.map(function(a){
+          return '<p><b>'+esc(a.mulai.replace(":", "."))+' · '+esc(a.nama)+'</b></p>'+
+            '<img class="foto" src="'+a.foto+'" alt="Foto bukti '+esc(a.nama)+'">';
+        }).join("");
+      }
+    }
+    if(multi){
+      if(d&&d.kesimpulan) html+='<p><b>Kesimpulan:</b> '+esc(d.kesimpulan)+'</p>';
+      if(r.tindak.length){
+        html+='<p><b>Tindak lanjut:</b></p><ul>'+r.tindak.map(function(a){
+          return '<li>'+esc(a.tindakLanjut)+(a.tindakTarget?' (target '+esc(fmtTglSingkat(a.tindakTarget))+')':'')+
+            ' <span style="color:#5a6a55">— dari kegiatan "'+esc(a.nama)+'"</span></li>';
+        }).join("")+'</ul>';
+      }
+    }
+  });
+  if(!multi){
+    var tgl0=sel.dates[0], d0=getDay(tgl0), r1=ringkasanHari(tgl0);
+    html+='<h2>Kesimpulan</h2><p>'+(d0&&d0.kesimpulan?esc(d0.kesimpulan):'—')+'</p>';
+    html+='<h2>Tindak Lanjut</h2>';
+    if(r1.tindak.length){
+      html+='<ul>'+r1.tindak.map(function(a){
+        return '<li>'+esc(a.tindakLanjut)+(a.tindakTarget?' (target '+esc(fmtTglSingkat(a.tindakTarget))+')':'')+
+          ' <span style="color:#5a6a55">— dari kegiatan "'+esc(a.nama)+'"</span></li>';
+      }).join("")+'</ul>';
+    }else{
+      html+='<p>Tidak ada tindak lanjut yang belum tuntas dari hari ini.</p>';
+    }
   }
   html+='<div class="ttd">'+esc(fmtTglSingkat(todayISO()))+'<br><br><br>'+
     (u?'<b>'+esc(u.nama)+'</b><br>'+esc(u.jabatan):'')+'</div>'+
     '<div class="kaki">Daily Activities v'+APP_VERSION+' · laporan dibuat dari data lokal di perangkat.</div></div>';
   return html;
 }
-function ringkasanWA(tgl){
-  var d=getDay(tgl), acts=aktivitasHari(tgl), r=ringkasanHari(tgl);
-  var baris=["*LAPORAN HARIAN — "+fmtTgl(tgl)+"*",
-    "Status: "+statusHari(tgl)+" · "+r.total+" aktivitas",""];
-  if(!acts.length) baris.push("Belum ada aktivitas tercatat.");
+function barisWAktivitas(acts,baris){
   acts.forEach(function(a,i){
     baris.push((i+1)+". "+fmtJam(a)+" "+a.nama+
       " ("+a.kategori+", "+a.status+")"+(a.lokasi?" — "+a.lokasi:""));
@@ -1116,8 +1212,34 @@ function ringkasanWA(tgl){
     if(a.tindakLanjut) baris.push("   Tindak lanjut: "+a.tindakLanjut+
       (a.tindakTarget?" (target "+fmtTglSingkat(a.tindakTarget)+")":"")+(a.tindakSelesai?" ✓ tuntas":""));
   });
-  if(d&&d.kesimpulan) baris.push("","Kesimpulan: "+d.kesimpulan);
-  return baris.join("\n");
+}
+function ringkasanWA(sel){
+  if(sel.mode==="satu"){
+    var tgl=sel.dates[0], d=getDay(tgl), acts=aktivitasHari(tgl), r=ringkasanHari(tgl);
+    var baris=["*LAPORAN HARIAN — "+fmtTgl(tgl)+"*",
+      "Status: "+statusHari(tgl)+" · "+r.total+" aktivitas",""];
+    if(!acts.length) baris.push("Belum ada aktivitas tercatat.");
+    barisWAktivitas(acts,baris);
+    if(d&&d.kesimpulan) baris.push("","Kesimpulan: "+d.kesimpulan);
+    return baris.join("\n");
+  }
+  var total=0, selesai=0, hariTerisi=0, tindakBelum=0;
+  sel.dates.forEach(function(t){
+    var rr=ringkasanHari(t);
+    total+=rr.total; selesai+=rr.selesai; tindakBelum+=rr.tindak.length;
+    if(rr.total||(getDay(t)&&getDay(t).terkunci)) hariTerisi++;
+  });
+  var out=["*LAPORAN KEGIATAN — "+sel.label+"*",
+    sel.dates.length+" hari terpilih · "+hariTerisi+" hari terisi · "+total+" aktivitas · "+
+    selesai+" selesai · "+tindakBelum+" tindak lanjut belum tuntas"];
+  sel.dates.forEach(function(t){
+    var dd=getDay(t), aa=aktivitasHari(t);
+    out.push("","*"+fmtTgl(t)+" — "+statusHari(t)+"*");
+    if(!aa.length) out.push("Tidak ada aktivitas tercatat.");
+    barisWAktivitas(aa,out);
+    if(dd&&dd.kesimpulan) out.push("Kesimpulan: "+dd.kesimpulan);
+  });
+  return out.join("\n");
 }
 function downloadBlob(blob,nama){
   var url=URL.createObjectURL(blob);
@@ -1127,24 +1249,27 @@ function downloadBlob(blob,nama){
   setTimeout(function(){ URL.revokeObjectURL(url); a.remove(); },600);
 }
 function eksporPDF(){
-  document.getElementById("printArea").innerHTML=laporanHTML(laporanTgl);
-  addLog("Ekspor","Laporan PDF dicetak","Laporan harian "+fmtTglSingkat(laporanTgl)+" dibuka di menu cetak/PDF.");
+  var sel=laporanSiap(); if(!sel) return;
+  document.getElementById("printArea").innerHTML=laporanHTML(sel);
+  addLog("Ekspor","Laporan PDF dicetak",sel.judul+" "+sel.label+" dibuka di menu cetak/PDF.");
   toast("🖨️ Pilih \"Simpan sebagai PDF\" di menu cetak.");
   setTimeout(function(){ window.print(); },60);
 }
 function eksporWord(){
-  var isi='<!doctype html><html lang="id"><head><meta charset="utf-8"><title>Laporan Harian '+esc(fmtTglSingkat(laporanTgl))+'</title>'+
+  var sel=laporanSiap(); if(!sel) return;
+  var isi='<!doctype html><html lang="id"><head><meta charset="utf-8"><title>'+esc(sel.judul)+' '+esc(sel.label)+'</title>'+
     '<style>'+document.querySelector("style").textContent+'</style></head><body>'+
-    laporanHTML(laporanTgl)+'</body></html>';
+    laporanHTML(sel)+'</body></html>';
   downloadBlob(new Blob(["\ufeff"+isi],{type:"application/msword;charset=utf-8"}),
-    "laporan-harian-"+laporanTgl+".doc");
-  addLog("Ekspor","Laporan Word diunduh","Laporan harian "+fmtTglSingkat(laporanTgl)+" (.doc).");
+    (sel.mode==="satu"?"laporan-harian-":"laporan-kegiatan-")+sel.slug+".doc");
+  addLog("Ekspor","Laporan Word diunduh",sel.judul+" "+sel.label+" (.doc).");
   toast("📝 Laporan Word diunduh.");
 }
 function salinWA(){
-  var teks=ringkasanWA(laporanTgl);
+  var sel=laporanSiap(); if(!sel) return;
+  var teks=ringkasanWA(sel);
   var selesai=function(){
-    addLog("Ekspor","Ringkasan WhatsApp disalin","Ringkasan "+fmtTglSingkat(laporanTgl)+" disalin untuk ditempel di WhatsApp.");
+    addLog("Ekspor","Ringkasan WhatsApp disalin","Ringkasan "+sel.label+" disalin untuk ditempel di WhatsApp.");
     toast("📋 Ringkasan tersalin, tinggal tempel di WhatsApp.");
   };
   if(navigator.clipboard&&navigator.clipboard.writeText){
@@ -1158,8 +1283,10 @@ function salinWAmanual(teks,selesai){
   catch(e){ toast("⚠️ Gagal menyalin otomatis — blok teksnya lalu salin manual."); }
   if(ta) ta.setAttribute("readonly","");
 }
-function barisData(){
-  return semuaAktivitas().map(function(x){
+function barisData(sel){
+  var terpilih={};
+  sel.dates.forEach(function(t){ terpilih[t]=1; });
+  return semuaAktivitas().filter(function(x){ return terpilih[x.tgl]; }).map(function(x){
     var a=x.a;
     return [x.tgl,a.mulai,a.selesai||"",(a.titikWaktu||!a.selesai)?"—":fmtDurasi(durasiMenit(a)),a.kategori,a.nama,a.lokasi,
       a.hasil,a.kendala,a.tindakLanjut,a.tindakTarget,
@@ -1169,25 +1296,27 @@ function barisData(){
 var KOLOM_DATA=["Tanggal","Jam Mulai","Jam Selesai","Durasi","Kategori","Nama Kegiatan",
   "Lokasi/Ruangan/Pihak Terkait","Hasil","Kendala","Tindak Lanjut","Target Tindak Lanjut","Status Tindak Lanjut","Status Aktivitas"];
 function eksporCSV(){
-  var rows=barisData();
-  if(!rows.length){ toast("Belum ada data aktivitas untuk diekspor."); return; }
+  var sel=laporanSiap(); if(!sel) return;
+  var rows=barisData(sel);
+  if(!rows.length){ toast("Tidak ada aktivitas pada tanggal terpilih untuk diekspor."); return; }
   function q(v){ return '"'+String(v==null?"":v).replace(/"/g,'""')+'"'; }
   var csv=[KOLOM_DATA.map(q).join(";")].concat(rows.map(function(r){return r.map(q).join(";");})).join("\r\n");
-  downloadBlob(new Blob(["\ufeff"+csv],{type:"text/csv;charset=utf-8"}),"daily-activities-"+todayISO()+".csv");
-  addLog("Ekspor","CSV diunduh",rows.length+" aktivitas diekspor ke CSV.");
+  downloadBlob(new Blob(["\ufeff"+csv],{type:"text/csv;charset=utf-8"}),"daily-activities-"+sel.slug+".csv");
+  addLog("Ekspor","CSV diunduh",rows.length+" aktivitas "+sel.label+" diekspor ke CSV.");
   toast("⬇️ CSV diunduh ("+rows.length+" aktivitas).");
 }
 function eksporExcel(){
-  var rows=barisData();
-  if(!rows.length){ toast("Belum ada data aktivitas untuk diekspor."); return; }
+  var sel=laporanSiap(); if(!sel) return;
+  var rows=barisData(sel);
+  if(!rows.length){ toast("Tidak ada aktivitas pada tanggal terpilih untuk diekspor."); return; }
   var html='<!doctype html><html><head><meta charset="utf-8"></head><body>'+
     '<table border="1"><thead><tr>'+KOLOM_DATA.map(function(k){
       return '<th style="background:#14532d;color:#fff">'+esc(k)+'</th>';}).join("")+'</tr></thead><tbody>'+
     rows.map(function(r){ return '<tr>'+r.map(function(v){return '<td>'+esc(v)+'</td>';}).join("")+'</tr>'; }).join("")+
     '</tbody></table></body></html>';
   downloadBlob(new Blob(["\ufeff"+html],{type:"application/vnd.ms-excel;charset=utf-8"}),
-    "daily-activities-"+todayISO()+".xls");
-  addLog("Ekspor","Excel diunduh",rows.length+" aktivitas diekspor ke Excel (.xls).");
+    "daily-activities-"+sel.slug+".xls");
+  addLog("Ekspor","Excel diunduh",rows.length+" aktivitas "+sel.label+" diekspor ke Excel (.xls).");
   toast("⬇️ Excel diunduh ("+rows.length+" aktivitas).");
 }
 /* ZIP store-only (tanpa kompresi) + CRC32, ditulis sendiri
@@ -1232,17 +1361,24 @@ function slugNama(s){
   return String(s||"foto").toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-+|-+$/g,"").slice(0,40)||"foto";
 }
 function eksporZIP(){
-  var acts=aktivitasHari(laporanTgl).filter(function(a){return a.foto;});
-  if(!acts.length){ toast("Belum ada foto bukti pada "+fmtTglSingkat(laporanTgl)+"."); return; }
-  var files=acts.map(function(a,i){
+  var sel=laporanSiap(); if(!sel) return;
+  var berfoto=[];
+  sel.dates.forEach(function(tgl){
+    aktivitasHari(tgl).filter(function(a){return a.foto;}).forEach(function(a){
+      berfoto.push({tgl:tgl,a:a});
+    });
+  });
+  if(!berfoto.length){ toast("Belum ada foto bukti pada tanggal terpilih ("+sel.label+")."); return; }
+  var files=berfoto.map(function(x,i){
+    var a=x.a;
     var ext=/^data:image\/png/.test(a.foto)?"png":/^data:image\/webp/.test(a.foto)?"webp":"jpg";
-    return {nama:"foto-"+pad2(i+1)+"-"+a.mulai.replace(":","")+"-"+slugNama(a.nama)+"."+ext,
+    return {nama:"foto-"+x.tgl+"-"+pad2(i+1)+"-"+a.mulai.replace(":","")+"-"+slugNama(a.nama)+"."+ext,
       bytes:dataUrlKeBytes(a.foto)};
   });
-  files.push({nama:"ringkasan-laporan.txt",bytes:new TextEncoder().encode(ringkasanWA(laporanTgl))});
-  downloadBlob(buatZIP(files),"foto-daily-activities-"+laporanTgl+".zip");
-  addLog("Ekspor","ZIP foto diunduh",acts.length+" foto "+fmtTglSingkat(laporanTgl)+" + ringkasan laporan.");
-  toast("🗜️ ZIP foto diunduh ("+acts.length+" foto).");
+  files.push({nama:"ringkasan-laporan.txt",bytes:new TextEncoder().encode(ringkasanWA(sel))});
+  downloadBlob(buatZIP(files),"foto-daily-activities-"+sel.slug+".zip");
+  addLog("Ekspor","ZIP foto diunduh",berfoto.length+" foto "+sel.label+" + ringkasan laporan.");
+  toast("🗜️ ZIP foto diunduh ("+berfoto.length+" foto).");
 }
 
 /* ================= LAINNYA: backup, checklist, versi, reset ================= */
@@ -1672,6 +1808,33 @@ function handleAction(b){
   }
   else if(act==="rekap-mode"){ rekapMode=b.getAttribute("data-mode"); render(); }
   else if(act==="laporan-hari-ini"){ laporanTgl=todayISO(); render(); }
+  else if(act==="laporan-mode"){ laporanMode=b.getAttribute("data-mode"); laporanPesan=""; render(); }
+  else if(act==="laporan-preset"){
+    var pr=b.getAttribute("data-preset"), kini=todayISO();
+    if(pr==="hari-ini"){ laporanDari=kini; laporanSampai=kini; }
+    else if(pr==="kemarin"){ laporanDari=addDays(kini,-1); laporanSampai=addDays(kini,-1); }
+    else if(pr==="7-hari"){ laporanDari=addDays(kini,-6); laporanSampai=kini; }
+    else if(pr==="bulan-ini"){
+      var pp=kini.split("-");
+      laporanDari=pp[0]+"-"+pp[1]+"-01";
+      laporanSampai=pp[0]+"-"+pp[1]+"-"+pad2(new Date(+pp[0],+pp[1],0).getDate());
+    }
+    laporanPesan=""; render();
+  }
+  else if(act==="laporan-banyak-tambah"){
+    var inpB=document.getElementById("laporanBanyakInp");
+    var tglBaru=inpB?inpB.value:laporanBanyakInp;
+    if(!validISODate(tglBaru)) laporanPesan="Pilih tanggal dulu, lalu tekan Tambah Tanggal.";
+    else if(laporanBanyak.indexOf(tglBaru)>=0) laporanPesan="Tanggal "+fmtTglSingkat(tglBaru)+" sudah ada di daftar.";
+    else { laporanBanyak.push(tglBaru); laporanBanyak.sort(); laporanBanyakInp=tglBaru; laporanPesan=""; }
+    render();
+  }
+  else if(act==="laporan-banyak-hapus"){
+    var tglHapus=b.getAttribute("data-tgl");
+    laporanBanyak=laporanBanyak.filter(function(x){ return x!==tglHapus; });
+    laporanPesan=""; render();
+  }
+  else if(act==="laporan-banyak-kosong"){ laporanBanyak=[]; laporanPesan=""; render(); }
   else if(act==="ekspor-pdf") eksporPDF();
   else if(act==="ekspor-word") eksporWord();
   else if(act==="salin-wa") salinWA();
@@ -1918,6 +2081,18 @@ function bindView(){
   var lapInp=document.getElementById("laporanTglInp");
   if(lapInp) lapInp.addEventListener("change",function(){
     if(validISODate(lapInp.value)){ laporanTgl=lapInp.value; render(); }
+  });
+  var lapDari=document.getElementById("laporanDariInp");
+  if(lapDari) lapDari.addEventListener("change",function(){
+    laporanDari=lapDari.value; laporanPesan=""; render();
+  });
+  var lapSampai=document.getElementById("laporanSampaiInp");
+  if(lapSampai) lapSampai.addEventListener("change",function(){
+    laporanSampai=lapSampai.value; laporanPesan=""; render();
+  });
+  var lapBanyak=document.getElementById("laporanBanyakInp");
+  if(lapBanyak) lapBanyak.addEventListener("change",function(){
+    laporanBanyakInp=lapBanyak.value;
   });
   var restoreFile=document.getElementById("restoreFile");
   if(restoreFile) restoreFile.addEventListener("change",function(){
