@@ -194,7 +194,7 @@ textarea.wa-text{width:100%;border:1px solid var(--line);border-radius:11px;padd
 .rpt .ttd{margin-top:26px;text-align:right;font-size:11.5pt}
 .rpt .kaki{margin-top:20px;font-size:9.5pt;color:#77836f;border-top:1px solid #d8e2d4;padding-top:7px;font-family:Arial,sans-serif}
 
-/* ===== Mode laptop landscape (>=1024px) v1.3.0 =====
+/* ===== Mode laptop landscape (>=1024px) v1.3.1 =====
    Di bawah 1024px tampilan HP portrait tidak berubah:
    sidebar disembunyikan, menu bawah tetap seperti semula. */
 aside.side{display:none}
@@ -258,7 +258,7 @@ aside.side{display:none}
 <aside class="side" aria-label="Menu utama">
   <div class="side-brand">
     <span class="side-logo" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.5 2.5L16 9.5"/></svg></span>
-    <span><b>Daily Activities</b><small>Pelaporan harian kegiatan kantor</small><span class="side-ver" id="sideVer">v1.3.0</span></span>
+    <span><b>Daily Activities</b><small>Pelaporan harian kegiatan kantor</small><span class="side-ver" id="sideVer">v1.3.1</span></span>
   </div>
   <nav id="sideNav" aria-label="Menu utama laptop"></nav>
   <div class="side-foot">Data tersimpan lokal di perangkat ini.</div>
@@ -270,7 +270,7 @@ aside.side{display:none}
       <h1>Daily Activities</h1>
       <div class="sub">Pelaporan harian kegiatan kantor</div>
     </div>
-    <span class="ver-badge" id="verBadge">v1.3.0</span>
+    <span class="ver-badge" id="verBadge">v1.3.1</span>
     <div class="top-actions">
       <span class="autosave"><span class="dot"></span><span id="autosaveTxt">Data lokal</span></span>
       <span id="userBar"></span>
@@ -284,7 +284,7 @@ aside.side{display:none}
 <div id="printArea"></div>
 <script>
 "use strict";
-/* ================= Daily Activities v1.3.0 =================
+/* ================= Daily Activities v1.3.1 =================
    Sistem pelaporan harian standalone (terpisah dari Daily Report
    yang untuk perjalanan). Tanpa menu Persiapan. 1 hari = 1 laporan,
    isinya timeline aktivitas. Login lokal + Info Login + Kelola
@@ -292,7 +292,7 @@ aside.side{display:none}
    terpisah dari data kegiatan. Real kosong: pertama dibuka tanpa
    data contoh sama sekali. Semua data lokal di perangkat
    (localStorage), offline penuh tanpa CDN/font eksternal. */
-var APP_VERSION = "1.3.0";
+var APP_VERSION = "1.3.1";
 var LS_KEY = "daily-activities-v1";
 var LS_SNAP = "daily-activities-snapshots-v1";
 var LS_AUTH = "daily-activities-auth-v1";
@@ -1148,7 +1148,7 @@ function laporanSiap(){
 function viewLaporan(){
   var sel=pilihanLaporan();
   var html='<h2 class="view-title">Laporan &amp; Ekspor</h2>'+
-    '<p class="view-sub">Laporan Desain A Formal Kop Hijau untuk satu tanggal, rentang tanggal, atau banyak tanggal, plus ringkasan WhatsApp, Excel/CSV, dan ZIP foto.</p>'+
+    '<p class="view-sub">Laporan Desain A Formal Kop Hijau untuk satu tanggal, rentang tanggal, atau banyak tanggal, plus ringkasan WhatsApp, Excel/CSV, ZIP foto, dan Minta PPT ke Nagisa.</p>'+
     '<div class="card"><h3>🗓️ Tanggal Laporan</h3>'+
     '<div class="seg">'+
     [["satu","Satu Tanggal"],["rentang","Rentang Tanggal"],["banyak","Banyak Tanggal"]].map(function(m){
@@ -1187,6 +1187,8 @@ function viewLaporan(){
     '<div class="row">'+
     '<button class="btn btn-primary" data-action="ekspor-pdf" type="button">🖨️ Cetak / PDF</button>'+
     '<button class="btn" data-action="ekspor-word" type="button">📝 Word (.doc)</button></div>'+
+    '<div class="row" style="margin-top:10px"><button class="btn btn-block" data-action="minta-ppt" type="button" style="background:#ea580c;border-color:#ea580c;color:#fff;min-height:48px;font-size:15px">📊 Minta PPT ke Nagisa</button></div>'+
+    '<p class="small muted" style="margin-top:8px;line-height:1.6">Paket laporan tanggal terpilih saja yang dibuat untuk dikirim ke Nagisa; PPT-nya nanti dibuatkan di Google Slides.</p>'+
     '<hr class="sep"><div id="laporanPreview" style="border:1px solid var(--line);border-radius:12px;padding:16px;overflow:auto">'+
     (sel.ok?laporanHTML(sel):'<p class="small" style="color:var(--red)">'+esc(sel.pesan)+'</p>')+'</div></div>'+
     '<div class="card"><h3>💬 Ringkasan WhatsApp</h3>'+
@@ -1465,6 +1467,98 @@ function eksporZIP(){
   downloadBlob(buatZIP(files),"foto-daily-activities-"+sel.slug+".zip");
   addLog("Ekspor","ZIP foto diunduh",berfoto.length+" foto "+sel.label+" + ringkasan laporan.");
   toast("🗜️ ZIP foto diunduh ("+berfoto.length+" foto).");
+}
+
+/* ================= MINTA PPT KE NAGISA =================
+   Satu paket JSON berisi laporan tanggal terpilih saja (mengikuti
+   mode Satu/Rentang/Banyak Tanggal yang sama dengan ekspor lain),
+   untuk dikirim pengguna sendiri ke Nagisa. Tanpa server/URL baru,
+   tanpa total jam. Tanggal kosong tetap tercatat sebagai kosong;
+   bila total aktivitas 0, paket tidak dibuat. */
+function buatPaketPPT(sel){
+  var u=currentUser();
+  var hari=[], rekap={}, total=0, selesai=0, berlanjut=0, tertunda=0,
+      hariTerisi=0, tindakBelum=0, jumlahFoto=0, tindakList=[], kesimpulanList=[];
+  sel.dates.forEach(function(tgl){
+    var d=getDay(tgl), acts=aktivitasHari(tgl);
+    if(acts.length||(d&&d.terkunci)) hariTerisi++;
+    var kesimpulan=d?d.kesimpulan:"";
+    if(kesimpulan) kesimpulanList.push({tanggal:tgl,tanggalLabel:fmtTgl(tgl),kesimpulan:kesimpulan});
+    hari.push({
+      tanggal:tgl, tanggalLabel:fmtTgl(tgl), statusHari:statusHari(tgl),
+      kosong:!acts.length, kesimpulan:kesimpulan,
+      aktivitas:acts.map(function(a){
+        total++;
+        if(a.status==="Selesai") selesai++; else if(a.status==="Berlanjut") berlanjut++; else tertunda++;
+        if(a.foto) jumlahFoto++;
+        if(!rekap[a.kategori]) rekap[a.kategori]={kategori:a.kategori,jumlah:0,selesai:0,berlanjut:0,tertunda:0};
+        var rk=rekap[a.kategori]; rk.jumlah++;
+        if(a.status==="Selesai") rk.selesai++; else if(a.status==="Berlanjut") rk.berlanjut++; else rk.tertunda++;
+        if(a.tindakLanjut.trim()&&!a.tindakSelesai){
+          tindakBelum++;
+          tindakList.push({tanggal:tgl,tanggalLabel:fmtTgl(tgl),namaKegiatan:a.nama,
+            tindakLanjut:a.tindakLanjut,target:a.tindakTarget||"",
+            targetLabel:a.tindakTarget?fmtTgl(a.tindakTarget):"",status:a.status});
+        }
+        return {
+          jamMulai:a.mulai, jamSelesai:a.selesai||"",
+          satuJamSaja:!!(a.titikWaktu||!a.selesai), jamLabel:fmtJam(a),
+          kategori:a.kategori, nama:a.nama, lokasi:a.lokasi, hasil:a.hasil,
+          kendala:a.kendala, tindakLanjut:a.tindakLanjut,
+          tindakTarget:a.tindakTarget||"",
+          tindakTargetLabel:a.tindakTarget?fmtTgl(a.tindakTarget):"",
+          tindakSelesai:!!a.tindakSelesai, status:a.status, foto:a.foto||null
+        };
+      })
+    });
+  });
+  var rekapKategori=Object.keys(rekap).map(function(k){return rekap[k];})
+    .sort(function(x,y){return y.jumlah-x.jumlah||x.kategori.localeCompare(y.kategori);});
+  var modeLabel=sel.mode==="satu"?"Satu Tanggal":sel.mode==="banyak"?"Banyak Tanggal":"Rentang Tanggal";
+  return {
+    paket:"minta-ppt-nagisa", versiPaket:1, sistem:"Daily Activities",
+    jenisLaporan:sel.judul+" ("+modeLabel+")",
+    judul:sel.judul+" · "+sel.label,
+    periode:sel.label,
+    dibuatPada:new Date().toISOString(),
+    templateSlide:["Cover: rentang tanggal · PIC","Angka kunci: aktivitas · kategori · tindak lanjut","Timeline kegiatan per hari","Hasil kegiatan utama","Kendala & tindak lanjut","Rekap per kategori","Kesimpulan hari/periode"],
+    instruksi:"Buatkan PPT yang bagus dari data laporan ini mengikuti templateSlide, upload ke Google Slides, kirim link Slides + file PPTX editable.",
+    data:{
+      modeTanggal:sel.mode, modeLabel:modeLabel,
+      tanggalTerpilih:sel.dates.slice(),
+      pic:u?{nama:u.nama,jabatan:u.jabatan}:null,
+      ringkasan:{hariTerpilih:sel.dates.length,hariTerisi:hariTerisi,
+        hariKosong:sel.dates.length-hariTerisi,totalAktivitas:total,
+        selesai:selesai,berlanjut:berlanjut,tertunda:tertunda,
+        jumlahKategori:rekapKategori.length,
+        tindakLanjutBelumTuntas:tindakBelum,jumlahFoto:jumlahFoto},
+      hari:hari, rekapKategori:rekapKategori,
+      tindakLanjutBelumTuntas:tindakList,
+      kesimpulanPeriode:kesimpulanList
+    }
+  };
+}
+function mintaPPT(){
+  var sel=laporanSiap(); if(!sel) return;
+  var paket=buatPaketPPT(sel);
+  if(!paket.data.ringkasan.totalAktivitas){
+    toast("Tidak ada aktivitas pada tanggal terpilih, paket PPT tidak dibuat."); return;
+  }
+  var nama="MintaPPT_DailyActivities_"+sel.slug+"_"+todayISO()+".json";
+  var blob=new Blob([JSON.stringify(paket,null,2)],{type:"application/json;charset=utf-8"});
+  addLog("Ekspor","Paket Minta PPT dibuat",
+    paket.data.ringkasan.totalAktivitas+" aktivitas "+sel.label+" dibuat sebagai paket JSON untuk Nagisa ("+nama+").");
+  var pesan="Paket laporan dibuat. Kirim file ini ke Nagisa, nanti PPT-nya dibuatkan di Google Slides.";
+  var unduh=function(){ downloadBlob(blob,nama); toast(pesan); };
+  try{
+    var file=new File([blob],nama,{type:"application/json"});
+    if(navigator.canShare&&navigator.share&&navigator.canShare({files:[file]})){
+      navigator.share({files:[file],title:"Minta PPT ke Nagisa — Daily Activities",
+        text:pesan}).then(function(){ toast(pesan); }).catch(unduh);
+      return;
+    }
+  }catch(e){}
+  unduh();
 }
 
 /* ================= LAINNYA: backup, checklist, versi, reset ================= */
@@ -1927,6 +2021,7 @@ function handleAction(b){
   else if(act==="ekspor-excel") eksporExcel();
   else if(act==="ekspor-csv") eksporCSV();
   else if(act==="ekspor-zip") eksporZIP();
+  else if(act==="minta-ppt") mintaPPT();
   else if(act==="backup-download"){
     paketBackup().then(function(paket){
       downloadBlob(new Blob([JSON.stringify(paket,null,2)],{type:"application/json;charset=utf-8"}),
