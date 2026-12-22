@@ -273,7 +273,7 @@ aside.side{display:none}
 <aside class="side" aria-label="Menu utama">
   <div class="side-brand">
     <span class="side-logo" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.5 2.5L16 9.5"/></svg></span>
-    <span><b>Daily Activities</b><small>Pelaporan harian kegiatan kantor</small><span class="side-ver" id="sideVer">v1.3.7</span></span>
+    <span><b>Daily Activities</b><small>Pelaporan harian kegiatan kantor</small><span class="side-ver" id="sideVer">v1.3.8</span></span>
   </div>
   <nav id="sideNav" aria-label="Menu utama laptop"></nav>
   <div class="side-foot">Data tersimpan lokal di perangkat ini.</div>
@@ -285,7 +285,7 @@ aside.side{display:none}
       <h1>Daily Activities</h1>
       <div class="sub">Pelaporan harian kegiatan kantor</div>
     </div>
-    <span class="ver-badge" id="verBadge">v1.3.7</span>
+    <span class="ver-badge" id="verBadge">v1.3.8</span>
     <div class="top-actions">
       <span class="autosave"><span class="dot"></span><span id="autosaveTxt">Data lokal</span></span>
       <span id="userBar"></span>
@@ -299,7 +299,7 @@ aside.side{display:none}
 <div id="printArea"></div>
 <script>
 "use strict";
-/* ================= Daily Activities v1.3.7 =================
+/* ================= Daily Activities v1.3.8 =================
    Sistem pelaporan harian standalone (terpisah dari Daily Report
    yang untuk perjalanan). Tanpa menu Persiapan. 1 hari = 1 laporan,
    isinya timeline aktivitas. Login lokal campuran + Info Login +
@@ -313,7 +313,7 @@ aside.side{display:none}
    log sama sekali, pencatatan log tetap jalan. Real kosong: pertama dibuka tanpa data contoh sama
    sekali. Semua data lokal di perangkat (localStorage), offline
    penuh tanpa CDN/font eksternal. */
-var APP_VERSION = "1.3.7";
+var APP_VERSION = "1.3.8";
 var LS_KEY = "daily-activities-v1";
 var LS_SNAP = "daily-activities-snapshots-v1";
 /* Pola kunci data per akun. Admin = kunci lama persis (data lama
@@ -845,8 +845,10 @@ function kv(k,v){ return '<dt>'+esc(k)+'</dt><dd>'+v+'</dd>'; }
    form; Istirahat ditekan dua kali (mulai -> Berlanjut, tekan
    lagi -> Selesai dengan jam akhir + durasi), boleh >1x sehari,
    Absen Pulang menutup istirahat yang masih berjalan. Foto
-   ditambah sesudahnya dari kartu. Hanya untuk hari ini, akun
-   berhak edit, dan hari yang belum terkunci. */
+   ditambah sesudahnya dari kartu. Tampil di semua tanggal
+   (ro 22 Dec 2026): catatan masuk ke tanggal yang dibuka
+   dengan jam sekarang, jamnya bisa diedit sesudahnya. Akun
+   berhak edit dan hari belum terkunci saja. */
 function isCatatCepat(a){
   return (a.kategori==="Kehadiran"&&(a.nama==="Absen Masuk"||a.nama==="Absen Pulang"))||
          (a.kategori==="Istirahat"&&a.nama==="Istirahat");
@@ -872,7 +874,8 @@ function catatCepatHTML(tgl,acts){
     '<button type="button" class="cepat-btn cepat-istirahat" data-action="catat-cepat" data-jenis="istirahat"'+(pulang&&!jalan?" disabled":"")+'><span class="t">'+(jalan?"Selesai Istirahat":terakhir?"Mulai Istirahat Lagi":"Mulai Istirahat")+'</span><span class="s">'+(jalan?"Sejak "+jamTitik(jalan.mulai)+" · tekan lagi untuk kembali":terakhir?"Terakhir "+jamTitik(terakhir.mulai)+"–"+jamTitik(terakhir.selesai):"Tekan saat mulai, tekan lagi saat kembali")+'</span></button>'+
     '<button type="button" class="cepat-btn cepat-pulang" data-action="catat-cepat" data-jenis="pulang"'+(pulang?" disabled":"")+'><span class="t">'+(pulang?"✓ Sudah Pulang":"Absen Pulang")+'</span><span class="s">'+(pulang?"Tercatat "+jamTitik(pulang.mulai):jalan?"Istirahat sekalian ditutup":"Sekali tekan, jam sekarang tercatat")+'</span></button>'+
     '</div>'+
-    '<p class="cepat-note">Tidak perlu isi form. Foto bisa ditambah sesudahnya dari kartu di timeline, jadi absennya tidak tertahan.</p></div>';
+    '<p class="cepat-note">Tidak perlu isi form. Foto bisa ditambah sesudahnya dari kartu di timeline, jadi absennya tidak tertahan.'+
+    (tgl!==todayISO()?' Catatan masuk ke tanggal ini dengan jam sekarang, jamnya bisa diedit sesudahnya.':'')+'</p></div>';
 }
 function buatAktivitasCepat(jenis,jam,sekarang){
   var dasar={id:uid(),mulai:jam,selesai:"",titikWaktu:true,kategori:"Kehadiran",nama:"",
@@ -890,7 +893,6 @@ function tutupIstirahat(a,jam,sekarang){
 }
 function catatCepat(jenis){
   if(!wajibEdit("mencatat absen/istirahat")) return;
-  if(tglAktif!==todayISO()){ toast("Catat Cepat hanya untuk hari ini."); return; }
   var d=ensureDay(tglAktif);
   if(d.terkunci){ toast("🔒 Hari ini terkunci. Buka kunci dulu untuk mengubah."); return; }
   var acts=d.aktivitas, jam=nowTime(), sekarang=new Date().toISOString();
@@ -922,6 +924,7 @@ function catatCepat(jenis){
       logAksi="Istirahat mulai";
     }
   }else return;
+  if(tglAktif!==todayISO()) msg+=" Masuk ke "+fmtTglSingkat(tglAktif)+", jamnya bisa diedit.";
   if(!save()){ d.aktivitas=snapshot; render(); return; }
   addLog("Data",logAksi,fmtTglSingkat(tglAktif)+" · "+msg.replace(/^[✅🟠]\s*/,""));
   render();
@@ -962,11 +965,11 @@ function viewHariIni(){
   if(!bisaEdit()){
     html+='<div class="lock-banner">👁️ Akun <b>lihat saja</b> — data pribadi per akun (@'+esc(currentUser()?currentUser().username:"")+'). Anda bisa melihat, memfilter, dan mengekspor laporan, tetapi tidak bisa menambah, mengubah, menghapus, atau mereset data.</div>';
   }
-  if(tgl===todayISO()&&bisaEdit()&&!(d&&d.terkunci)) html+=catatCepatHTML(tgl,acts);
+  if(bisaEdit()&&!(d&&d.terkunci)) html+=catatCepatHTML(tgl,acts);
   html+='<h3 style="color:var(--green);font-size:15.5px;margin:4px 0 10px">Timeline aktivitas</h3>';
   if(!acts.length){
     html+=emptyState("📝","Belum ada aktivitas "+(tgl===todayISO()?"hari ini":"di tanggal ini"),
-      tgl===todayISO()?"Tekan Absen Masuk di Catat Cepat di atas, atau catat kegiatan pertama: jam terisi otomatis, cukup isi nama kegiatan dan hasilnya."
+      (bisaEdit()&&!(d&&d.terkunci))?"Tekan Absen Masuk di Catat Cepat di atas, atau catat kegiatan pertama: jam terisi otomatis, cukup isi nama kegiatan dan hasilnya."
                       :"Catat kegiatan pertama: jam terisi otomatis, cukup isi nama kegiatan dan hasilnya.",
       ((d&&d.terkunci)||!bisaEdit())?"":'<button class="btn btn-primary" data-action="tambah-aktivitas" type="button">＋ Catat Aktivitas</button>');
   }else{
