@@ -258,7 +258,7 @@ aside.side{display:none}
 <aside class="side" aria-label="Menu utama">
   <div class="side-brand">
     <span class="side-logo" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.5 2.5L16 9.5"/></svg></span>
-    <span><b>Daily Activities</b><small>Pelaporan harian kegiatan kantor</small><span class="side-ver" id="sideVer">v1.3.5</span></span>
+    <span><b>Daily Activities</b><small>Pelaporan harian kegiatan kantor</small><span class="side-ver" id="sideVer">v1.3.6</span></span>
   </div>
   <nav id="sideNav" aria-label="Menu utama laptop"></nav>
   <div class="side-foot">Data tersimpan lokal di perangkat ini.</div>
@@ -270,7 +270,7 @@ aside.side{display:none}
       <h1>Daily Activities</h1>
       <div class="sub">Pelaporan harian kegiatan kantor</div>
     </div>
-    <span class="ver-badge" id="verBadge">v1.3.5</span>
+    <span class="ver-badge" id="verBadge">v1.3.6</span>
     <div class="top-actions">
       <span class="autosave"><span class="dot"></span><span id="autosaveTxt">Data lokal</span></span>
       <span id="userBar"></span>
@@ -284,7 +284,7 @@ aside.side{display:none}
 <div id="printArea"></div>
 <script>
 "use strict";
-/* ================= Daily Activities v1.3.4 =================
+/* ================= Daily Activities v1.3.6 =================
    Sistem pelaporan harian standalone (terpisah dari Daily Report
    yang untuk perjalanan). Tanpa menu Persiapan. 1 hari = 1 laporan,
    isinya timeline aktivitas. Login lokal campuran + Info Login +
@@ -298,7 +298,7 @@ aside.side{display:none}
    log sama sekali, pencatatan log tetap jalan. Real kosong: pertama dibuka tanpa data contoh sama
    sekali. Semua data lokal di perangkat (localStorage), offline
    penuh tanpa CDN/font eksternal. */
-var APP_VERSION = "1.3.5";
+var APP_VERSION = "1.3.6";
 var LS_KEY = "daily-activities-v1";
 var LS_SNAP = "daily-activities-snapshots-v1";
 /* Pola kunci data per akun. Admin = kunci lama persis (data lama
@@ -331,6 +331,7 @@ var CHECKLIST_DEF = [
   ["satu-jam","Kehadiran satu jam saja","Catat kehadiran dengan mode Satu jam saja, pastikan tampil satu jam di timeline dan laporan."],
   ["laporan-rentang","Laporan rentang tanggal","Di Laporan & Ekspor pilih Rentang Tanggal, lalu cek pratinjau dan unduhan berisi tanggal dalam rentang saja."],
   ["edit","Edit, salin & hapus","Ubah satu aktivitas, salin/duplikat, lalu hapus salinannya."],
+  ["shortcut-selesai","Shortcut Selesaikan","Aktivitas Berlanjut/Tertunda tekan tombol ✓ Selesaikan di kartunya, status langsung jadi Selesai tanpa masuk Edit."],
   ["kamera","Kamera foto bukti","Ambil foto langsung dari kamera HP pada form aktivitas."],
   ["galeri","Foto dari galeri","Pilih foto yang sudah ada di galeri HP."],
   ["selesai-hari","Selesaikan hari & buka kunci","Selesaikan hari sampai terkunci, lalu buka kunci lagi."],
@@ -871,7 +872,8 @@ function kartuAktivitas(tgl,a,terkunci){
     html+='<div class="actions">'+
       '<button class="btn btn-sm" data-action="edit-aktivitas" data-id="'+esc(a.id)+'" type="button">✏️ Edit</button>'+
       '<button class="btn btn-sm" data-action="salin-aktivitas" data-id="'+esc(a.id)+'" type="button">⧉ Salin</button>'+
-      (bisaKelola()?'<button class="btn btn-sm btn-danger" data-action="hapus-aktivitas" data-id="'+esc(a.id)+'" type="button">🗑️ Hapus</button>':"")+'</div>';
+      (bisaKelola()?'<button class="btn btn-sm btn-danger" data-action="hapus-aktivitas" data-id="'+esc(a.id)+'" type="button">🗑️ Hapus</button>':"")+
+      (a.status!=="Selesai"?'<button class="btn btn-sm btn-primary" data-action="selesaikan-aktivitas" data-id="'+esc(a.id)+'" type="button" style="margin-left:auto">✓ Selesaikan</button>':"")+'</div>';
   }
   return html+'</div>';
 }
@@ -2100,6 +2102,21 @@ function handleAction(b){
   else if(act==="tambah-aktivitas") bukaFormAktivitas(tglAktif,null,null);
   else if(act==="edit-aktivitas") bukaFormAktivitas(tglAktif,id,null);
   else if(act==="salin-aktivitas") bukaFormAktivitas(tglAktif,null,id);
+  else if(act==="selesaikan-aktivitas"){
+    if(!wajibEdit("menyelesaikan aktivitas")) return;
+    var dSelesai=getDay(tglAktif);
+    if(!dSelesai) return;
+    if(dSelesai.terkunci){ toast("🔒 Hari ini terkunci. Buka kunci dulu untuk mengubah."); return; }
+    var aSelesai=dSelesai.aktivitas.filter(function(x){return x.id===id;})[0]||null;
+    if(!aSelesai||aSelesai.status==="Selesai") return;
+    var statusLama=aSelesai.status;
+    aSelesai.status="Selesai";
+    aSelesai.diubahPada=new Date().toISOString();
+    if(!save()){ aSelesai.status=statusLama; render(); return; }
+    addLog("Data","Aktivitas diselesaikan",fmtTglSingkat(tglAktif)+" · "+aSelesai.nama+" ("+statusLama+" → Selesai)");
+    toast("✅ Aktivitas selesai.");
+    render();
+  }
   else if(act==="batal-form"){ var t=formCtx?formCtx.tgl:tglAktif; formCtx=null; tglAktif=t; go("hariIni"); }
   else if(act==="hapus-foto"){
     if(!wajibAdmin("menghapus foto")) return;
