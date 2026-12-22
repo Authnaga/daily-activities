@@ -273,7 +273,7 @@ aside.side{display:none}
 <aside class="side" aria-label="Menu utama">
   <div class="side-brand">
     <span class="side-logo" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.5 2.5L16 9.5"/></svg></span>
-    <span><b>Daily Activities</b><small>Pelaporan harian kegiatan kantor</small><span class="side-ver" id="sideVer">v1.4.0</span></span>
+    <span><b>Daily Activities</b><small>Pelaporan harian kegiatan kantor</small><span class="side-ver" id="sideVer">v1.4.1</span></span>
   </div>
   <nav id="sideNav" aria-label="Menu utama laptop"></nav>
   <div class="side-foot">Data tersimpan lokal di perangkat ini.</div>
@@ -285,7 +285,7 @@ aside.side{display:none}
       <h1>Daily Activities</h1>
       <div class="sub">Pelaporan harian kegiatan kantor</div>
     </div>
-    <span class="ver-badge" id="verBadge">v1.4.0</span>
+    <span class="ver-badge" id="verBadge">v1.4.1</span>
     <div class="top-actions">
       <span class="autosave"><span class="dot"></span><span id="autosaveTxt">Data lokal</span></span>
       <span id="userBar"></span>
@@ -299,7 +299,7 @@ aside.side{display:none}
 <div id="printArea"></div>
 <script>
 "use strict";
-/* ================= Daily Activities v1.4.0 =================
+/* ================= Daily Activities v1.4.1 =================
    Sistem pelaporan harian standalone (terpisah dari Daily Report
    yang untuk perjalanan). Tanpa menu Persiapan. 1 hari = 1 laporan,
    isinya timeline aktivitas. Login lokal campuran + Info Login +
@@ -313,7 +313,7 @@ aside.side{display:none}
    log sama sekali, pencatatan log tetap jalan. Real kosong: pertama dibuka tanpa data contoh sama
    sekali. Semua data lokal di perangkat (localStorage), offline
    penuh tanpa CDN/font eksternal. */
-var APP_VERSION = "1.4.0";
+var APP_VERSION = "1.4.1";
 var LS_KEY = "daily-activities-v1";
 var LS_SNAP = "daily-activities-snapshots-v1";
 /* Pola kunci data per akun. Admin = kunci lama persis (data lama
@@ -428,7 +428,9 @@ function normalizeState(s){
       });
       out.days[tgl]={
         date:tgl, terkunci:!!d.terkunci, kesimpulan:str(d.kesimpulan),
-        ditutupPada:str(d.ditutupPada), aktivitas:acts
+        ditutupPada:str(d.ditutupPada), aktivitas:acts,
+        lampiranData:safeLampiran(d.lampiranData),
+        lampiranNama:str(d.lampiranNama), lampiranTipe:str(d.lampiranTipe)
       };
     });
   }
@@ -490,7 +492,7 @@ function save(msg){
 }
 function getDay(tgl){ return state.days[tgl]||null; }
 function ensureDay(tgl){
-  if(!state.days[tgl]) state.days[tgl]={date:tgl,terkunci:false,kesimpulan:"",ditutupPada:"",aktivitas:[]};
+  if(!state.days[tgl]) state.days[tgl]={date:tgl,terkunci:false,kesimpulan:"",ditutupPada:"",aktivitas:[],lampiranData:null,lampiranNama:"",lampiranTipe:""};
   return state.days[tgl];
 }
 function statusHari(tgl){
@@ -996,11 +998,32 @@ function viewHariIni(){
     html+='<input type="file" id="fotoCepatInput" accept="image/*" capture="environment" style="display:none">';
   if(bisaEdit()&&!(d&&d.terkunci)){
     html+='<button class="btn btn-primary btn-block" data-action="tambah-aktivitas" type="button" style="min-height:50px;font-size:15.5px">＋ Catat Aktivitas</button>';
+    html+=lampiranHariHTML(tgl,d);
     html+='<button class="btn btn-block" data-action="selesaikan-hari" type="button" style="margin-top:9px">✔ Selesaikan Hari</button>';
-  }else if(bisaEdit()){
-    html+='<button class="btn btn-block" data-action="buka-kunci" type="button" style="min-height:48px">🔓 Buka Kunci Hari Ini</button>';
+  }else{
+    if(d&&d.lampiranData) html+=lampiranHariHTML(tgl,d);
+    if(bisaEdit()) html+='<button class="btn btn-block" data-action="buka-kunci" type="button" style="min-height:48px">🔓 Buka Kunci Hari Ini</button>';
   }
   return html;
+}
+function lampiranHariHTML(tgl,d){
+  /* Lampiran cukup satu per hari (ro 22 Dec 2026), di atas tombol
+     Selesaikan Hari. Tidak per kegiatan lagi. */
+  var bisaUbah=bisaEdit()&&!(d&&d.terkunci);
+  var html='<div class="card" style="margin-top:12px"><h3>📎 Lampiran Hari Ini</h3>';
+  if(d&&d.lampiranData){
+    html+=lampiranGambar(d.lampiranData)
+      ? '<img class="foto-preview" src="'+d.lampiranData+'" alt="Lampiran hari ini">'
+      : '<p class="small" style="margin-bottom:10px">📎 <a href="'+d.lampiranData+'" download="'+esc(d.lampiranNama||"lampiran")+'">'+esc(d.lampiranNama||"Lampiran")+'</a></p>';
+    if(bisaUbah) html+='<div class="row" style="margin-bottom:10px"><button class="btn btn-sm btn-danger" data-action="hapus-lampiran-hari" type="button">🗑️ Hapus Lampiran</button></div>';
+  }else{
+    html+='<p class="small muted" style="margin-bottom:10px">Belum ada lampiran hari ini. Satu saja untuk satu hari, tidak harus foto: bisa PDF atau dokumen, maks 1,5 MB.</p>';
+  }
+  if(bisaUbah){
+    html+='<label class="f"><span>'+(d&&d.lampiranData?"Ganti lampiran":"Pilih lampiran")+'</span>'+
+      '<input type="file" id="lampiranHariInput" accept="image/*,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,.zip"></label>';
+  }
+  return html+'</div>';
 }
 function kartuAktivitas(tgl,a,terkunci){
   var istirahatJalan=a.kategori==="Istirahat"&&!a.titikWaktu&&!a.selesai;
@@ -1108,7 +1131,7 @@ function viewFormAktivitas(){
   }
   var judul=formCtx.editId?"✏️ Edit Aktivitas":(formCtx.salin?"⧉ Salin Aktivitas":"＋ Catat Aktivitas");
   var html='<h2 class="view-title">'+judul+'</h2>'+
-    '<p class="view-sub">'+esc(fmtTgl(formCtx.tgl))+' · Isi jam, kategori, nama kegiatan, dan hasil; lokasi, tindak lanjut, dan foto boleh kosong.</p>'+
+    '<p class="view-sub">'+esc(fmtTgl(formCtx.tgl))+' · Isi jam, kategori, nama kegiatan, dan hasil; lokasi dan tindak lanjut boleh kosong. Lampiran cukup satu per hari, di bawah timeline.</p>'+
     '<div class="card"><div class="err-box" id="formErr" role="alert"></div>'+
     '<form id="formAktivitas">'+
     '<div class="grid2">'+
@@ -1130,10 +1153,6 @@ function viewFormAktivitas(){
     STATUS_AKT.map(function(s){
       return '<button type="button" class="chip'+(s===formCtx.status?" on":"")+'" data-chip-status="'+esc(s)+'">'+esc(s)+'</button>';
     }).join("")+'</div>'+
-    '<span class="field-label">Lampiran (opsional)</span>'+
-    '<div id="fotoArea">'+fotoAreaHTML()+'</div>'+
-    '<label class="f"><span>Pilih lampiran: foto, PDF, atau dokumen (maks 1,5 MB)</span>'+
-    '<input type="file" id="fotoInput" accept="image/*,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,.zip"></label>'+
     '<div class="row" style="margin-top:6px">'+
     '<button class="btn btn-primary" type="submit" style="flex:1;min-height:50px;font-size:15.5px">💾 Simpan Aktivitas</button>'+
     '<button class="btn" data-action="batal-form" type="button">Batal</button></div>'+
@@ -1579,9 +1598,10 @@ function laporanHTML(sel){
     }else{
       html+=tabelAktivitasHTML(acts);
       var berfoto=acts.filter(function(a){return a.foto;});
+      if(d&&d.lampiranData) berfoto=berfoto.concat([{mulai:"",nama:"Lampiran hari ini",foto:d.lampiranData,lampiranNama:d.lampiranNama}]);
       if(berfoto.length){
         html+='<h2>Lampiran'+(multi?' · '+esc(fmtTglSingkat(tgl)):'')+'</h2>'+berfoto.map(function(a){
-          return '<p><b>'+esc(a.mulai.replace(":", "."))+' · '+esc(a.nama)+'</b></p>'+
+          return '<p><b>'+esc(a.mulai?a.mulai.replace(":", ".")+" · ":"")+esc(a.nama)+'</b></p>'+
             (lampiranGambar(a.foto)
               ? '<img class="foto" src="'+a.foto+'" alt="Lampiran '+esc(a.nama)+'">'
               : '<p>📎 '+esc(a.lampiranNama||"Lampiran berkas")+' (berkas terlampir di sistem, tidak tertanam di laporan ini)</p>');
@@ -1780,6 +1800,8 @@ function eksporZIP(){
     aktivitasHari(tgl).filter(function(a){return a.foto;}).forEach(function(a){
       berfoto.push({tgl:tgl,a:a});
     });
+    var dZip=getDay(tgl);
+    if(dZip&&dZip.lampiranData) berfoto.push({tgl:tgl,a:{mulai:"",nama:"lampiran-hari-ini",foto:dZip.lampiranData,lampiranNama:dZip.lampiranNama}});
   });
   if(!berfoto.length){ toast("Belum ada lampiran pada tanggal terpilih ("+sel.label+")."); return; }
   var files=berfoto.map(function(x,i){
@@ -1787,7 +1809,7 @@ function eksporZIP(){
     var extAsli=(a.lampiranNama||"").split(".").pop();
     var ext=(extAsli&&extAsli.length<=5&&extAsli!==a.lampiranNama)?extAsli.toLowerCase()
       :(/^data:image\/png/.test(a.foto)?"png":/^data:image\/webp/.test(a.foto)?"webp":/^data:application\/pdf/.test(a.foto)?"pdf":"jpg");
-    return {nama:"lampiran-"+x.tgl+"-"+pad2(i+1)+"-"+a.mulai.replace(":","")+"-"+slugNama(a.nama)+"."+ext,
+    return {nama:"lampiran-"+x.tgl+"-"+pad2(i+1)+"-"+(a.mulai?a.mulai.replace(":","")+"-":"")+slugNama(a.nama)+"."+ext,
       bytes:dataUrlKeBytes(a.foto)};
   });
   files.push({nama:"ringkasan-laporan.txt",bytes:new TextEncoder().encode(ringkasanWA(sel))});
@@ -2354,6 +2376,17 @@ function handleAction(b){
         toast("🗑️ Aktivitas dihapus."); render();
       });
   }
+  else if(act==="hapus-lampiran-hari"){
+    if(!wajibEdit("menghapus lampiran hari ini")) return;
+    var dLamp=getDay(tglAktif);
+    if(!dLamp||dLamp.terkunci){ toast("🔒 Hari ini terkunci. Buka kunci dulu untuk mengubah lampiran."); return; }
+    var namaLamp=dLamp.lampiranNama||"lampiran";
+    dLamp.lampiranData=null; dLamp.lampiranNama=""; dLamp.lampiranTipe="";
+    if(!save()){ render(); return; }
+    addLog("Data","Lampiran hari dihapus",fmtTglSingkat(tglAktif)+" · "+namaLamp);
+    toast("🗑️ Lampiran hari ini dihapus.");
+    render();
+  }
   else if(act==="selesaikan-hari"){ if(wajibEdit("menyelesaikan hari")) go("selesaikanHari"); }
   else if(act==="buka-kunci"){
     if(!wajibEdit("membuka kunci hari")) return;
@@ -2568,6 +2601,25 @@ function bindView(){
       if(!save()){ aFoto.foto=fotoLama; render(); return; }
       addLog("Data","Foto bukti ditambah",fmtTglSingkat(tglFoto)+" · "+aFoto.nama+" ("+fmtJam(aFoto)+")");
       toast("📷 Foto bukti terpasang di "+aFoto.nama+".");
+      render();
+    });
+  });
+  var lampiranHariInput=document.getElementById("lampiranHariInput");
+  if(lampiranHariInput) lampiranHariInput.addEventListener("change",function(){
+    if(!wajibEdit("mengubah lampiran hari ini")){ lampiranHariInput.value=""; return; }
+    var file=lampiranHariInput.files&&lampiranHariInput.files[0];
+    if(!file) return;
+    var tglLamp=tglAktif;
+    prosesLampiran(file).then(function(hasil){
+      if(!hasil){ toast("⚠️ Berkas tidak bisa dibaca. Coba berkas lain."); return; }
+      if(hasil.error){ toast("⚠️ "+hasil.error); return; }
+      var dLamp=ensureDay(tglLamp);
+      if(dLamp.terkunci){ toast("🔒 Hari ini terkunci. Buka kunci dulu untuk mengubah lampiran."); return; }
+      var lama={data:dLamp.lampiranData,nama:dLamp.lampiranNama,tipe:dLamp.lampiranTipe};
+      dLamp.lampiranData=hasil.data; dLamp.lampiranNama=hasil.nama; dLamp.lampiranTipe=hasil.tipe;
+      if(!save()){ dLamp.lampiranData=lama.data; dLamp.lampiranNama=lama.nama; dLamp.lampiranTipe=lama.tipe; render(); return; }
+      addLog("Data","Lampiran hari ditambah",fmtTglSingkat(tglLamp)+" · "+hasil.nama);
+      toast("📎 Lampiran hari ini terpasang: "+hasil.nama);
       render();
     });
   });
