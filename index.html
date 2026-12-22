@@ -273,7 +273,7 @@ aside.side{display:none}
 <aside class="side" aria-label="Menu utama">
   <div class="side-brand">
     <span class="side-logo" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.5 2.5L16 9.5"/></svg></span>
-    <span><b>Daily Activities</b><small>Pelaporan harian kegiatan kantor</small><span class="side-ver" id="sideVer">v1.3.10</span></span>
+    <span><b>Daily Activities</b><small>Pelaporan harian kegiatan kantor</small><span class="side-ver" id="sideVer">v1.3.11</span></span>
   </div>
   <nav id="sideNav" aria-label="Menu utama laptop"></nav>
   <div class="side-foot">Data tersimpan lokal di perangkat ini.</div>
@@ -285,7 +285,7 @@ aside.side{display:none}
       <h1>Daily Activities</h1>
       <div class="sub">Pelaporan harian kegiatan kantor</div>
     </div>
-    <span class="ver-badge" id="verBadge">v1.3.10</span>
+    <span class="ver-badge" id="verBadge">v1.3.11</span>
     <div class="top-actions">
       <span class="autosave"><span class="dot"></span><span id="autosaveTxt">Data lokal</span></span>
       <span id="userBar"></span>
@@ -299,7 +299,7 @@ aside.side{display:none}
 <div id="printArea"></div>
 <script>
 "use strict";
-/* ================= Daily Activities v1.3.10 =================
+/* ================= Daily Activities v1.3.11 =================
    Sistem pelaporan harian standalone (terpisah dari Daily Report
    yang untuk perjalanan). Tanpa menu Persiapan. 1 hari = 1 laporan,
    isinya timeline aktivitas. Login lokal campuran + Info Login +
@@ -313,7 +313,7 @@ aside.side{display:none}
    log sama sekali, pencatatan log tetap jalan. Real kosong: pertama dibuka tanpa data contoh sama
    sekali. Semua data lokal di perangkat (localStorage), offline
    penuh tanpa CDN/font eksternal. */
-var APP_VERSION = "1.3.10";
+var APP_VERSION = "1.3.11";
 var LS_KEY = "daily-activities-v1";
 var LS_SNAP = "daily-activities-snapshots-v1";
 /* Pola kunci data per akun. Admin = kunci lama persis (data lama
@@ -1048,7 +1048,7 @@ function bukaFormAktivitas(tgl,editId,salinDari){
   formCtx={
     tgl:tgl, editId:editId||null,
     kategori:kategoriAwal,
-    jenisWaktu:a?((a.titikWaktu||!a.selesai)?"titik":"rentang"):(kategoriAwal==="Kehadiran"?"titik":"rentang"),
+    jenisWaktu:(editId&&a&&isCatatCepat(a)&&a.titikWaktu)?"titik":"rentang",
     status:a?a.status:"Selesai",
     foto:a?a.foto:null,
     awal:a?JSON.parse(JSON.stringify(a)):null,
@@ -1099,16 +1099,10 @@ function viewFormAktivitas(){
     '<p class="view-sub">'+esc(fmtTgl(formCtx.tgl))+' · Isi jam, kategori, nama kegiatan, dan hasil; lokasi, tindak lanjut, dan foto boleh kosong.</p>'+
     '<div class="card"><div class="err-box" id="formErr" role="alert"></div>'+
     '<form id="formAktivitas">'+
-    '<span class="field-label">Jenis waktu</span><div class="chips" id="chipJenisWaktu">'+
-    [["rentang","Rentang jam"],["titik","Satu jam saja"]].map(function(j){
-      return '<button type="button" class="chip'+(j[0]===formCtx.jenisWaktu?" on":"")+'" data-jenis-waktu="'+j[0]+'">'+j[1]+'</button>';
-    }).join("")+'</div>'+
-    '<p class="small muted" style="margin:-4px 0 12px">Satu jam saja untuk titik waktu seperti kehadiran: cukup jamnya, tanpa jam selesai.</p>'+
     '<div class="grid2">'+
-    fld(formCtx.jenisWaktu==="titik"?"Jam *":"Jam mulai *",'<input type="time" name="mulai" id="jamMulaiInp" required value="'+esc(formCtx.jamMulai)+'">')+
-    '<span id="wrapJamSelesai"'+(formCtx.jenisWaktu==="titik"?' style="display:none"':"")+'>'+
-    fld("Jam selesai *",'<input type="time" name="selesai" id="jamSelesaiInp"'+(formCtx.jenisWaktu==="titik"?"":" required")+' value="'+esc(formCtx.jamSelesai)+'">')+
-    '</span></div>'+
+    fld("Jam mulai *",'<input type="time" name="mulai" id="jamMulaiInp" required value="'+esc(formCtx.jamMulai)+'">')+
+    fld("Jam selesai *",'<input type="time" name="selesai" id="jamSelesaiInp" required value="'+esc(formCtx.jamSelesai)+'">')+
+    '</div>'+
     '<span class="field-label">Kategori</span><div class="chips" id="chipKategori">'+chipKategoriHTML()+'</div>'+
     '<div class="add-kat" id="tambahKategoriBox">'+
     '<input type="text" id="kategoriBaruInp" placeholder="Nama kategori baru, mis. Arsip &amp; Berkas" maxlength="40">'+
@@ -2596,7 +2590,6 @@ function bindView(){
           Array.prototype.forEach.call(formAkt.querySelectorAll("[data-chip-kategori]"),function(x){
             x.classList.toggle("on",x===c);
           });
-          if(formCtx.kategori==="Kehadiran") setJenisWaktu("titik");
         });
       });
       Array.prototype.forEach.call(formAkt.querySelectorAll("[data-hapus-kategori]"),function(c){
