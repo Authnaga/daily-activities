@@ -71,7 +71,7 @@ body.logged-out main{padding-bottom:40px}
 .stats4{grid-template-columns:repeat(4,1fr)}
 .abs-wrap{overflow-x:auto;margin:0 -4px;padding:0 4px}
 .abs-table{width:100%;border-collapse:collapse;font-size:12.5px;min-width:470px}
-@media(max-width:560px){.abs-table{min-width:0;font-size:11.5px;table-layout:fixed}.abs-table th:nth-child(1){width:23%}.abs-table th:nth-child(2){width:13%}.abs-table th:nth-child(3){width:24%}.abs-table th:nth-child(4){width:13%}.abs-table th:nth-child(5){width:9%}.abs-table th:nth-child(6){width:18%}.abs-table th,.abs-table td{padding:7px 3px;white-space:normal;overflow-wrap:break-word}.abs-table .pill{font-size:10px;padding:2px 6px;white-space:normal;text-align:center}}
+@media(max-width:560px){.abs-table{min-width:560px;font-size:11.5px}.abs-table th:nth-child(1){width:23%}.abs-table th:nth-child(2){width:13%}.abs-table th:nth-child(3){width:24%}.abs-table th:nth-child(4){width:13%}.abs-table th:nth-child(5){width:9%}.abs-table th:nth-child(6){width:18%}.abs-table th,.abs-table td{padding:7px 3px;white-space:normal;overflow-wrap:break-word}.abs-table .pill{font-size:10px;padding:2px 6px;white-space:normal;text-align:center}}
 .abs-table th{text-align:left;color:var(--muted);font-size:11.5px;padding:7px 6px;border-bottom:1.5px solid var(--line);white-space:nowrap}
 .abs-table td{padding:8px 6px;border-bottom:1px solid var(--line);vertical-align:top;white-space:nowrap}
 .abs-table tr:last-child td{border-bottom:none}
@@ -104,7 +104,10 @@ body.logged-out main{padding-bottom:40px}
 .cepat-btn{border-radius:14px;border:2px solid transparent;padding:14px 12px;text-align:left;color:#fff;min-height:76px;font-family:inherit;cursor:pointer}
 .cepat-btn .t{display:block;font-size:16px;font-weight:800;line-height:1.25}
 .cepat-btn .s{display:block;font-size:12.5px;opacity:.92;margin-top:4px;line-height:1.35}
-.cepat-masuk{background:#14713c}.cepat-istirahat{background:#d97706}.cepat-pulang{background:#b91c1c}
+.cepat-masuk{background:#14713c}.cepat-istirahat{background:#d97706}.cepat-pulang{background:#b91c1c}.cepat-dailyreport{background:#1d4ed8}
+.pill-libur{background:#ede9fe;color:#6d28d9}
+.stats5{grid-template-columns:repeat(5,1fr)}
+@media(max-width:640px){.stats5{grid-template-columns:repeat(3,1fr)}}
 .cepat-btn[disabled]{background:#eef0ec;color:var(--muted);border-color:var(--line);cursor:default}
 .cepat-btn:not([disabled]):active{transform:scale(.985)}
 .cepat-note{font-size:12.5px;color:var(--muted);margin:12px 2px 0;line-height:1.5}
@@ -290,7 +293,7 @@ aside.side{display:none}
 <aside class="side" aria-label="Menu utama">
   <div class="side-brand">
     <span class="side-logo" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.5 2.5L16 9.5"/></svg></span>
-    <span><b>Daily Activities</b><small>Pelaporan harian kegiatan kantor</small><span class="side-ver" id="sideVer">v1.5.3</span></span>
+    <span><b>Daily Activities</b><small>Pelaporan harian kegiatan kantor</small><span class="side-ver" id="sideVer">v1.5.4</span></span>
   </div>
   <nav id="sideNav" aria-label="Menu utama laptop"></nav>
   <div class="side-foot">Data tersimpan lokal di perangkat ini.</div>
@@ -302,7 +305,7 @@ aside.side{display:none}
       <h1>Daily Activities</h1>
       <div class="sub">Pelaporan harian kegiatan kantor</div>
     </div>
-    <span class="ver-badge" id="verBadge">v1.5.3</span>
+    <span class="ver-badge" id="verBadge">v1.5.4</span>
     <div class="top-actions">
       <span class="autosave"><span class="dot"></span><span id="autosaveTxt">Data lokal</span></span>
       <span id="userBar"></span>
@@ -316,7 +319,7 @@ aside.side{display:none}
 <div id="printArea"></div>
 <script>
 "use strict";
-/* ================= Daily Activities v1.5.3 =================
+/* ================= Daily Activities v1.5.4 =================
    Sistem pelaporan harian standalone (terpisah dari Daily Report
    yang untuk perjalanan). Tanpa menu Persiapan. 1 hari = 1 laporan,
    isinya timeline aktivitas. Login lokal campuran + Info Login +
@@ -330,7 +333,7 @@ aside.side{display:none}
    log sama sekali, pencatatan log tetap jalan. Real kosong: pertama dibuka tanpa data contoh sama
    sekali. Semua data lokal di perangkat (localStorage), offline
    penuh tanpa CDN/font eksternal. */
-var APP_VERSION = "1.5.3";
+var APP_VERSION = "1.5.4";
 var LS_KEY = "daily-activities-v1";
 var LS_SNAP = "daily-activities-snapshots-v1";
 /* Pola kunci data per akun. Admin = kunci lama persis (data lama
@@ -351,7 +354,7 @@ var LS_LOG = "daily-activities-log-v1";
 /* Kategori bawaan fokus kegiatan kantor (lapangan di Daily Report).
    Kategori buatan pengguna tersimpan di state.kategoriCustom dan
    kategori lama yang sudah dipakai aktivitas tetap ditampilkan. */
-var KATEGORI_BAWAAN = ["Kehadiran","Istirahat","Rapat","Administrasi","Laporan & Presentasi","Komunikasi & Follow-up","Koordinasi","Pelatihan","Lainnya"];
+var KATEGORI_BAWAAN = ["Kehadiran","Istirahat","Lapangan","Rapat","Administrasi","Laporan & Presentasi","Komunikasi & Follow-up","Koordinasi","Pelatihan","Lainnya"];
 var STATUS_AKT = ["Selesai","Berlanjut","Tertunda"];
 var JABATAN_OPTS = ["Admin","Agronomis","Manager","Mandor","Pemilik Kebun"];
 var BULAN = ["Januari","Februari","Maret","April","Mei","Juni","Juli","Agustus","September","Oktober","November","Desember"];
@@ -364,7 +367,7 @@ var CHECKLIST_DEF = [
   ["laporan-rentang","Laporan rentang tanggal","Di Laporan & Ekspor pilih Rentang Tanggal, lalu cek pratinjau dan unduhan berisi tanggal dalam rentang saja."],
   ["edit","Edit, salin & hapus","Ubah satu aktivitas, salin/duplikat, lalu hapus salinannya."],
   ["shortcut-selesai","Shortcut Selesaikan","Aktivitas Berlanjut/Tertunda tekan tombol ✓ Selesaikan di kartunya, status langsung jadi Selesai tanpa masuk Edit."],
-  ["catat-cepat","Catat Cepat absen & istirahat","Tekan Absen Masuk, Mulai Istirahat, Selesai Istirahat, lalu Absen Pulang. Pastikan tercatat jam sekarang, istirahat jadi rentang berdurasi, foto bisa ditambah dari kartu, dan Batalkan bekerja."],
+  ["catat-cepat","Catat Cepat absen, istirahat & Daily Report","Tekan Absen Masuk, Mulai Istirahat, Selesai Istirahat, Absen Pulang, dan Daily Report. Pastikan tercatat jam sekarang, istirahat jadi rentang berdurasi, Daily Report tercatat sekali sehari dengan ID tanggal, foto bisa ditambah dari kartu, dan Batalkan bekerja."],
   ["kamera","Kamera foto bukti","Ambil foto langsung dari kamera HP pada form aktivitas."],
   ["galeri","Foto dari galeri","Pilih foto yang sudah ada di galeri HP."],
   ["selesai-hari","Selesaikan hari & buka kunci","Selesaikan hari sampai terkunci, lalu buka kunci lagi."],
@@ -376,7 +379,7 @@ var CHECKLIST_DEF = [
   ["wa","Ringkasan WhatsApp","Salin ringkasan lalu tempel di WhatsApp."],
   ["excel","Excel / CSV","Unduh Excel dan CSV, buka hasilnya."],
   ["zip","ZIP foto","Unduh ZIP foto dan buka isinya."],
-  ["rekap-absensi","Rekap Absensi bulanan","Buka menu Absensi, pindah bulan, tekan baris tanggal, lalu unduh PDF/Word, Excel/CSV, dan ZIP paket foto bukti."],
+  ["rekap-absensi","Rekap Absensi bulanan & hari libur","Buka menu Absensi, pindah bulan, tandai/batalkan hari libur dengan keterangan, tekan baris tanggal, lalu unduh PDF/Word, Excel/CSV, dan ZIP paket foto bukti. Hari libur tidak dihitung kurang absen."],
   ["backup","Backup & Terima Update","Buat backup, lalu terima update dari file/snapshot: cek pratinjau gabung (baru/diperbarui/tetap/dihapus), lalu Gabungkan Data."],
   ["pwa","Install PWA / layar utama","Tambahkan ke layar utama dari menu browser."],
   ["offline","Mode offline","Matikan internet, aplikasi dan data tetap bisa dibuka."],
@@ -464,7 +467,9 @@ function normalizeState(s){
         lampiranData:safeLampiran(d.lampiranData),
         lampiranNama:str(d.lampiranNama), lampiranTipe:str(d.lampiranTipe),
         lampiranDiubahPada:str(d.lampiranDiubahPada),
-        lampiranTerhapusPada:str(d.lampiranTerhapusPada)
+        lampiranTerhapusPada:str(d.lampiranTerhapusPada),
+        libur:!!d.libur, liburKet:str(d.liburKet),
+        liburDiubahPada:str(d.liburDiubahPada)
       };
     });
   }
@@ -675,7 +680,7 @@ function save(msg){
 }
 function getDay(tgl){ return state.days[tgl]||null; }
 function ensureDay(tgl){
-  if(!state.days[tgl]) state.days[tgl]={date:tgl,terkunci:false,kesimpulan:"",ditutupPada:"",diubahPada:"",aktivitas:[],lampiranData:null,lampiranNama:"",lampiranTipe:"",lampiranDiubahPada:"",lampiranTerhapusPada:""};
+  if(!state.days[tgl]) state.days[tgl]={date:tgl,terkunci:false,kesimpulan:"",ditutupPada:"",diubahPada:"",aktivitas:[],lampiranData:null,lampiranNama:"",lampiranTipe:"",lampiranDiubahPada:"",lampiranTerhapusPada:"",libur:false,liburKet:"",liburDiubahPada:""};
   return state.days[tgl];
 }
 function statusHari(tgl){
@@ -1060,23 +1065,34 @@ function isAbsenCepat(a){
 function cariAbsen(acts,nama){
   return acts.filter(function(a){return a.kategori==="Kehadiran"&&a.nama===nama;})[0]||null;
 }
+function namaDailyReport(tgl){
+  var p=String(tgl).split("-");
+  return "Aktivitas berada di Daily Report ("+p[2]+"-"+p[1]+"-"+p[0]+")";
+}
+function cariDailyReport(acts,tgl){
+  var nama=namaDailyReport(tgl);
+  return acts.filter(function(a){return a.nama===nama;})[0]||null;
+}
 function istirahatBerjalan(acts){
   return acts.filter(function(a){return a.kategori==="Istirahat"&&a.status==="Berlanjut";})[0]||null;
 }
 function jamTitik(t){ return String(t||"").replace(":", "."); }
 function catatCepatHTML(tgl,acts){
   var masuk=cariAbsen(acts,"Absen Masuk"), pulang=cariAbsen(acts,"Absen Pulang");
+  var dailyReport=cariDailyReport(acts,tgl);
   var jalan=istirahatBerjalan(acts);
   var breaks=acts.filter(function(a){return a.kategori==="Istirahat"&&a.status==="Selesai";});
   var terakhir=breaks.length?breaks[breaks.length-1]:null;
   return '<div class="card"><div class="cepat-head"><b>Catat Cepat</b><div class="cepat-chips">'+
     '<span class="cepat-chip'+(masuk?" on":"")+'">Masuk '+(masuk?jamTitik(masuk.mulai):"—")+'</span>'+
     '<span class="cepat-chip'+(jalan?" run":terakhir?" on":"")+'">Istirahat '+(jalan?"sejak "+jamTitik(jalan.mulai):terakhir?jamTitik(terakhir.mulai)+"–"+jamTitik(terakhir.selesai):"—")+'</span>'+
-    '<span class="cepat-chip'+(pulang?" on":"")+'">Pulang '+(pulang?jamTitik(pulang.mulai):"—")+'</span></div></div>'+
+    '<span class="cepat-chip'+(pulang?" on":"")+'">Pulang '+(pulang?jamTitik(pulang.mulai):"—")+'</span>'+
+    '<span class="cepat-chip'+(dailyReport?" on":"")+'">Daily Report '+(dailyReport?jamTitik(dailyReport.mulai):"—")+'</span></div></div>'+
     '<div class="cepat-btns">'+
     '<button type="button" class="cepat-btn cepat-masuk" data-action="catat-cepat" data-jenis="masuk"'+(masuk||pulang?" disabled":"")+'><span class="t">'+(masuk?"✓ Sudah Masuk":"Absen Masuk")+'</span><span class="s">'+(masuk?"Tercatat "+jamTitik(masuk.mulai):"Sekali tekan, jam sekarang tercatat")+'</span></button>'+
     '<button type="button" class="cepat-btn cepat-istirahat" data-action="catat-cepat" data-jenis="istirahat"'+(pulang&&!jalan?" disabled":"")+'><span class="t">'+(jalan?"Selesai Istirahat":terakhir?"Mulai Istirahat Lagi":"Mulai Istirahat")+'</span><span class="s">'+(jalan?"Sejak "+jamTitik(jalan.mulai)+" · tekan lagi untuk kembali":terakhir?"Terakhir "+jamTitik(terakhir.mulai)+"–"+jamTitik(terakhir.selesai):"Tekan saat mulai, tekan lagi saat kembali")+'</span></button>'+
     '<button type="button" class="cepat-btn cepat-pulang" data-action="catat-cepat" data-jenis="pulang"'+(pulang?" disabled":"")+'><span class="t">'+(pulang?"✓ Sudah Pulang":"Absen Pulang")+'</span><span class="s">'+(pulang?"Tercatat "+jamTitik(pulang.mulai):jalan?"Istirahat sekalian ditutup":"Sekali tekan, jam sekarang tercatat")+'</span></button>'+
+    '<button type="button" class="cepat-btn cepat-dailyreport" data-action="catat-cepat" data-jenis="dailyreport"'+(dailyReport?" disabled":"")+'><span class="t">'+(dailyReport?"✓ Daily Report Tercatat":"📋 Daily Report")+'</span><span class="s">'+(dailyReport?"Tercatat "+jamTitik(dailyReport.mulai):"Sekali tekan, tercatat aktivitas di Daily Report tanggal ini")+'</span></button>'+
     '</div>'+
     '<p class="cepat-note">Tidak perlu isi form. Foto bisa ditambah sesudahnya dari kartu di timeline, jadi absennya tidak tertahan.'+
     (tgl!==todayISO()?' Catatan masuk ke tanggal ini dengan jam sekarang, jamnya bisa diedit sesudahnya.':'')+'</p></div>';
@@ -1090,6 +1106,16 @@ function buatAktivitasCepat(jenis,jam,sekarang){
   if(jenis==="istirahat"){ dasar.kategori="Istirahat"; dasar.nama="Istirahat"; dasar.titikWaktu=false;
     dasar.status="Berlanjut"; }
   return dasar;
+}
+function buatAktivitasDailyReport(tgl,jam,sekarang){
+  /* Penanda kegiatan lapangan ada di sistem Daily Report (ro
+     22 Dec 2026): bukan membuka sistemnya, sekali tekan tercatat
+     di timeline tanggal yang dibuka, ID = tanggal itu. */
+  return {id:uid(),mulai:jam,selesai:"",titikWaktu:true,kategori:"Lapangan",
+    nama:namaDailyReport(tgl),lokasi:"",hasil:"",kendala:"",tindakLanjut:"",
+    tindakTarget:"",tindakSelesai:false,tindakSelesaiTgl:"",status:"Selesai",
+    foto:null,lampiranNama:"",lampiranTipe:"",dibuatPada:sekarang,
+    diubahPada:sekarang,updatedAt:sekarang};
 }
 function tutupIstirahat(a,jam,sekarang){
   a.selesai=jam; a.titikWaktu=false; a.status="Selesai"; a.diubahPada=sekarang; a.updatedAt=sekarang;
@@ -1127,10 +1153,15 @@ function catatCepat(jenis){
       msg="🟠 Istirahat mulai "+jamTitik(jam)+". Tekan tombol yang sama untuk selesai.";
       logAksi="Istirahat mulai";
     }
+  }else if(jenis==="dailyreport"){
+    if(cariDailyReport(acts,tglAktif)){ toast("Daily Report tanggal ini sudah tercatat."); return; }
+    acts.push(buatAktivitasDailyReport(tglAktif,jam,sekarang));
+    msg="📋 "+namaDailyReport(tglAktif)+" tercatat "+jamTitik(jam)+".";
+    logAksi="Daily Report";
   }else return;
   if(tglAktif!==todayISO()) msg+=" Masuk ke "+fmtTglSingkat(tglAktif)+", jamnya bisa diedit.";
   if(!save()){ d.aktivitas=snapshot; render(); return; }
-  addLog("Data",logAksi,fmtTglSingkat(tglAktif)+" · "+msg.replace(/^[✅🟠]\s*/,""));
+  addLog("Data",logAksi,fmtTglSingkat(tglAktif)+" · "+msg.replace(/^[✅🟠📋]\s*/,""));
   render();
   toastUndo(msg,function(){
     if(!wajibEdit("membatalkan catat cepat")) return;
@@ -1145,6 +1176,46 @@ function catatCepat(jenis){
 }
 var fotoCepatId=null, fotoCepatTgl=null;
 
+/* ================= HARI LIBUR =================
+   Tanggal ditandai libur + keterangan opsional (ro 22 Dec 2026):
+   status Libur di Rekap Absensi, tidak dihitung kurang absen,
+   tetap boleh ada catatan kegiatan/absen. Penanda per tanggal
+   ikut backup + Terima Update gabung (liburDiubahPada). */
+function simpanLibur(tgl,libur,ket){
+  if(!wajibEdit(libur?"menandai hari libur":"membatalkan hari libur")) return false;
+  var d=ensureDay(tgl);
+  if(d.terkunci){ toast("🔒 Hari ini terkunci. Buka kunci dulu untuk mengubah."); return false; }
+  var lama={libur:!!d.libur,ket:d.liburKet||"",pada:d.liburDiubahPada||""};
+  d.libur=!!libur; d.liburKet=libur?String(ket||"").trim():"";
+  d.liburDiubahPada=new Date().toISOString();
+  if(!save()){ d.libur=lama.libur; d.liburKet=lama.ket; d.liburDiubahPada=lama.pada; render(); return false; }
+  addLog("Data",libur?"Hari libur ditandai":"Hari libur dibatalkan",
+    fmtTglSingkat(tgl)+(libur&&d.liburKet?" · "+d.liburKet:""));
+  toast(libur?"🏖️ "+fmtTglSingkat(tgl)+" ditandai libur"+(d.liburKet?" ("+d.liburKet+")":"")+"."
+             :"↩️ Tanda libur "+fmtTglSingkat(tgl)+" dibatalkan.");
+  render();
+  return true;
+}
+function tandaiLiburSheet(tgl){
+  if(!wajibEdit("menandai hari libur")) return;
+  var d=getDay(tgl);
+  if(d&&d.terkunci){ toast("🔒 Hari ini terkunci. Buka kunci dulu untuk mengubah."); return; }
+  openSheet(sheetHead("🏖️ Tandai Hari Libur",
+    esc(fmtTgl(tgl))+" akan berstatus <b>Libur</b> di Rekap Absensi dan tidak dihitung kurang absen. Catatan kegiatan/absen di hari itu tetap boleh ada.")+
+    '<form id="liburForm">'+
+    fld("Keterangan (opsional)",'<input type="text" id="liburKetInp" maxlength="80" placeholder="Mis. Natal, cuti, libur bersama" value="'+esc(d?d.liburKet||"":"")+'">')+
+    '<div class="row"><button class="btn btn-primary" type="submit">🏖️ Tandai Libur</button>'+
+    '<button class="btn" data-action="tutup-sheet" type="button">Batal</button></div></form>');
+  bindActions(document.getElementById("sheet"));
+  document.getElementById("liburForm").addEventListener("submit",function(e){
+    e.preventDefault();
+    var ket=document.getElementById("liburKetInp").value;
+    closeSheet();
+    simpanLibur(tgl,true,ket);
+  });
+  var inp=document.getElementById("liburKetInp"); if(inp) inp.focus();
+}
+
 /* ================= HARI INI ================= */
 function viewHariIni(){
   var tgl=tglAktif, d=getDay(tgl), acts=aktivitasHari(tgl);
@@ -1158,7 +1229,13 @@ function viewHariIni(){
     html+='<div class="row" style="justify-content:center;margin-bottom:12px"><button class="btn btn-sm" data-action="tgl-hari-ini" type="button">↩ Kembali ke Hari Ini</button></div>';
   }
   html+='<div class="row" style="margin-bottom:12px"><span class="small muted">Status hari:</span>'+pillStatusHari(status)+
-    (d&&d.terkunci?'<span class="small muted">terkunci'+(d.ditutupPada?" · "+esc(fmtWaktu(d.ditutupPada)):"")+'</span>':"")+'</div>';
+    (d&&d.libur?'<span class="pill pill-libur">🏖️ Libur'+(d.liburKet?" · "+esc(d.liburKet):"")+'</span>':"")+
+    (d&&d.terkunci?'<span class="small muted">terkunci'+(d.ditutupPada?" · "+esc(fmtWaktu(d.ditutupPada)):"")+'</span>':"")+
+    (bisaEdit()&&!(d&&d.terkunci)
+      ? (d&&d.libur
+        ? '<button class="btn btn-sm" data-action="libur-batal" data-tgl="'+tgl+'" type="button">Batalkan Libur</button>'
+        : '<button class="btn btn-sm" data-action="libur-tandai" data-tgl="'+tgl+'" type="button">🏖️ Tandai Libur</button>')
+      : "")+'</div>';
   html+='<div class="stats" style="grid-template-columns:repeat(2,1fr)">'+
     '<div class="stat"><span class="stat-ic ic-green" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span><span><b>'+acts.length+'</b><span>Aktivitas hari ini</span></span></div>'+
     '<div class="stat"><span class="stat-ic ic-red" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.5 2.5L16 9.5"/></svg></span><span><b>'+tindak+'</b><span>Tindak lanjut belum tuntas (semua hari)</span></span></div></div>';
@@ -1651,24 +1728,30 @@ function dataRekapAbsensi(bulan){
     var masukList=acts.filter(function(a){return a.kategori==="Kehadiran"&&a.nama==="Absen Masuk";});
     var pulangList=acts.filter(function(a){return a.kategori==="Kehadiran"&&a.nama==="Absen Pulang";});
     var istirahat=acts.filter(function(a){return a.kategori==="Istirahat";});
-    if(!masukList.length&&!pulangList.length&&!istirahat.length) return;
+    var dayObj=state.days[tgl]||{};
+    var libur=!!dayObj.libur;
+    if(!masukList.length&&!pulangList.length&&!istirahat.length&&!libur) return;
     var masuk=masukList.length?masukList[0]:null;
     var pulang=pulangList.length?pulangList[pulangList.length-1]:null;
     var berjalan=istirahat.some(function(a){return !a.selesai;});
     var absenFoto=masukList.concat(pulangList).filter(function(a){return a.foto;});
     absenFoto.forEach(function(a){ fotoList.push({tgl:tgl,a:a}); });
     var status;
-    if(!masuk) status="Tidak absen masuk";
+    if(libur) status="Libur";
+    else if(!masuk) status="Tidak absen masuk";
     else if(berjalan) status="Istirahat berjalan";
     else if(!pulang) status="Belum pulang";
     else status="Lengkap";
     rows.push({tgl:tgl,masuk:masuk,pulang:pulang,istirahat:istirahat,
-      foto:absenFoto.length,status:status});
+      foto:absenFoto.length,status:status,libur:libur,
+      liburKet:libur?(dayObj.liburKet||""):"",terkunci:!!dayObj.terkunci});
   });
-  var ringkas={hariMasuk:0,lengkap:0,kurang:0,foto:fotoList.length};
+  var ringkas={hariMasuk:0,lengkap:0,kurang:0,foto:fotoList.length,libur:0};
   rows.forEach(function(r){
     if(r.masuk) ringkas.hariMasuk++;
-    if(r.status==="Lengkap") ringkas.lengkap++; else ringkas.kurang++;
+    if(r.libur) ringkas.libur++;
+    else if(r.status==="Lengkap") ringkas.lengkap++;
+    else ringkas.kurang++;
   });
   return {bulan:bulan,label:labelBulanAbsensi(bulan),rows:rows,
     ringkas:ringkas,fotoList:fotoList};
@@ -1679,7 +1762,8 @@ function teksIstirahatAbsensi(list,perBaris){
     return jamTitik(a.mulai)+"–"+(a.selesai?jamTitik(a.selesai):"…");
   }).join(perBaris?"<br>":", ");
 }
-function pillStatusAbsensi(status){
+function pillStatusAbsensi(status,ket){
+  if(status==="Libur") return '<span class="pill pill-libur">🏖️ Libur'+(ket?" · "+esc(ket):"")+'</span>';
   if(status==="Lengkap") return '<span class="pill pill-green">Lengkap</span>';
   if(status==="Tidak absen masuk") return '<span class="pill pill-red">Tidak absen masuk</span>';
   return '<span class="pill pill-amber">'+esc(status)+'</span>';
@@ -1693,18 +1777,27 @@ function viewRekapAbsensi(){
     '<button class="navbtn" data-action="absensi-geser" data-n="-1" type="button" aria-label="Bulan sebelumnya">‹</button>'+
     '<b>'+esc(d.label)+'</b>'+
     '<button class="navbtn" data-action="absensi-geser" data-n="1" type="button" aria-label="Bulan berikutnya">›</button></div>'+
-    '<div class="stats stats4">'+
+    '<div class="stats stats5">'+
     '<div class="stat"><b>'+r.hariMasuk+'</b><span>Hari masuk</span></div>'+
     '<div class="stat"><b>'+r.lengkap+'</b><span>Lengkap masuk+pulang</span></div>'+
     '<div class="stat"><b>'+r.kurang+'</b><span>Kurang absen</span></div>'+
-    '<div class="stat"><b>'+r.foto+'</b><span>Foto bukti</span></div></div>';
+    '<div class="stat"><b>'+r.libur+'</b><span>Hari libur</span></div>'+
+    '<div class="stat"><b>'+r.foto+'</b><span>Foto bukti</span></div></div>'+
+    (bisaEdit()
+      ? '<div class="card"><h3>🏖️ Tandai Hari Libur</h3>'+
+        '<div style="display:grid;grid-template-columns:1fr auto;gap:10px;align-items:end">'+
+        fld("Tanggal libur",'<input type="date" id="liburTglInp" value="'+esc(absensiBulan===todayISO().slice(0,7)?todayISO():absensiBulan+"-01")+'">')+
+        '<button class="btn btn-primary" data-action="libur-tandai-input" type="button" style="margin-bottom:12px">🏖️ Tandai Libur</button></div>'+
+        '<p class="small muted">Hari libur berstatus Libur di rekap dan tidak dihitung kurang absen. Keterangan bisa diisi setelah menekan tombol.</p></div>'
+      : "");
   if(!d.rows.length){
     html+=emptyState("🕐","Belum ada catatan absen bulan ini",
-      "Tekan Absen Masuk di Catat Cepat menu Hari Ini, rekap bulan ini akan terisi otomatis di sini.");
+      "Tekan Absen Masuk di Catat Cepat menu Hari Ini, atau tandai hari libur di atas. Rekap bulan ini akan terisi otomatis di sini.");
     return html;
   }
   html+='<div class="card"><div class="abs-wrap"><table class="abs-table"><thead><tr>'+
     '<th>Tanggal</th><th>Masuk</th><th>Istirahat</th><th>Pulang</th><th>Foto</th><th>Status</th>'+
+    (bisaEdit()?'<th>Opsi</th>':"")+
     '</tr></thead><tbody>'+
     d.rows.map(function(row){
       var t=parseISO(row.tgl);
@@ -1714,9 +1807,16 @@ function viewRekapAbsensi(){
         '<td>'+teksIstirahatAbsensi(row.istirahat,true)+'</td>'+
         '<td>'+(row.pulang?esc(jamTitik(row.pulang.mulai)):"—")+'</td>'+
         '<td>'+row.foto+'</td>'+
-        '<td>'+pillStatusAbsensi(row.status)+'</td></tr>';
+        '<td>'+pillStatusAbsensi(row.status,row.liburKet)+'</td>'+
+        (bisaEdit()
+          ? '<td>'+(row.terkunci
+              ? '<span class="small muted">terkunci</span>'
+              : row.libur
+                ? '<button type="button" class="btn btn-sm" data-action="libur-batal" data-tgl="'+row.tgl+'">Batalkan Libur</button>'
+                : '<button type="button" class="btn btn-sm" data-action="libur-tandai" data-tgl="'+row.tgl+'">Tandai Libur</button>')+'</td>'
+          : "")+'</tr>';
     }).join("")+'</tbody></table></div>'+
-    '<p class="small muted" style="margin-top:10px">Hari tanpa catatan absen tidak ditampilkan.</p></div>';
+    '<p class="small muted" style="margin-top:10px">Hari tanpa catatan absen tidak ditampilkan, kecuali hari yang ditandai libur. Hari libur tidak dihitung kurang absen.</p></div>';
   html+='<div class="card"><h3>⬇️ Ekspor Rekap '+esc(d.label)+'</h3>'+
     '<div class="row"><button class="btn btn-primary" data-action="absensi-pdf" type="button">🖨️ Cetak / PDF</button>'+
     '<button class="btn" data-action="absensi-word" type="button">📝 Word (.doc)</button></div>'+
@@ -1738,6 +1838,7 @@ function laporanAbsensiHTML(d){
     '<div><b>'+r.hariMasuk+'</b><span>Hari masuk</span></div>'+
     '<div><b>'+r.lengkap+'</b><span>Lengkap masuk+pulang</span></div>'+
     '<div><b>'+r.kurang+'</b><span>Kurang absen</span></div>'+
+    '<div><b>'+r.libur+'</b><span>Hari libur</span></div>'+
     '<div><b>'+r.foto+'</b><span>Foto bukti</span></div></div>'+
     '<h2>Rincian Absensi</h2>'+
     '<table><thead><tr><th style="width:24%">Tanggal</th><th>Masuk</th><th>Istirahat</th>'+
@@ -1747,9 +1848,9 @@ function laporanAbsensiHTML(d){
         '<td>'+(row.masuk?esc(jamTitik(row.masuk.mulai)):"—")+'</td>'+
         '<td>'+esc(teksIstirahatAbsensi(row.istirahat))+'</td>'+
         '<td>'+(row.pulang?esc(jamTitik(row.pulang.mulai)):"—")+'</td>'+
-        '<td>'+row.foto+'</td><td>'+esc(row.status)+'</td></tr>';
+        '<td>'+row.foto+'</td><td>'+esc(row.status+(row.libur&&row.liburKet?" · "+row.liburKet:""))+'</td></tr>';
     }).join("")+'</tbody></table>'+
-    '<p>Hari tanpa catatan absen tidak ditampilkan.</p>'+
+    '<p>Hari tanpa catatan absen tidak ditampilkan, kecuali hari yang ditandai libur. Hari libur tidak dihitung kurang absen.</p>'+
     '<div class="ttd">'+esc(fmtTglSingkat(todayISO()))+'<br><br><br>'+
     (u?'<b>'+esc(u.nama)+'</b><br>'+esc(u.jabatan):'')+'</div>'+
     '<div class="kaki">Daily Activities v'+APP_VERSION+' · laporan dibuat dari data lokal di perangkat.</div></div>';
@@ -1776,11 +1877,11 @@ function eksporAbsensiWord(){
   addLog("Ekspor","Rekap absensi Word diunduh","Rekap Absensi "+d.label+" (.doc).");
   toast("📝 Rekap absensi Word diunduh.");
 }
-var KOLOM_ABSENSI=["Tanggal","Absen Masuk","Istirahat","Absen Pulang","Foto Bukti","Status"];
+var KOLOM_ABSENSI=["Tanggal","Absen Masuk","Istirahat","Absen Pulang","Foto Bukti","Status","Keterangan Libur"];
 function barisAbsensi(d){
   return d.rows.map(function(row){
     return [row.tgl,row.masuk?row.masuk.mulai:"",teksIstirahatAbsensi(row.istirahat)==="—"?"":teksIstirahatAbsensi(row.istirahat),
-      row.pulang?row.pulang.mulai:"",row.foto,row.status];
+      row.pulang?row.pulang.mulai:"",row.foto,row.status,row.libur?(row.liburKet||""):""];
   });
 }
 function eksporAbsensiCSV(){
@@ -1820,12 +1921,13 @@ function eksporAbsensiZIP(){
   });
   var ringkas="REKAP ABSENSI — "+d.label+"\n"+
     "Hari masuk: "+d.ringkas.hariMasuk+" · Lengkap: "+d.ringkas.lengkap+
-    " · Kurang absen: "+d.ringkas.kurang+" · Foto bukti: "+d.ringkas.foto+"\n\n"+
+    " · Kurang absen: "+d.ringkas.kurang+" · Hari libur: "+d.ringkas.libur+
+    " · Foto bukti: "+d.ringkas.foto+"\n\n"+
     d.rows.map(function(row){
       return row.tgl+"  masuk "+(row.masuk?jamTitik(row.masuk.mulai):"—")+
         "  istirahat "+teksIstirahatAbsensi(row.istirahat)+
         "  pulang "+(row.pulang?jamTitik(row.pulang.mulai):"—")+
-        "  foto "+row.foto+"  "+row.status;
+        "  foto "+row.foto+"  "+row.status+(row.libur&&row.liburKet?" · "+row.liburKet:"");
     }).join("\n")+"\n";
   files.push({nama:"ringkasan-rekap-absensi.txt",bytes:new TextEncoder().encode(ringkas)});
   downloadBlob(buatZIP(files),"paket-foto-absensi-"+d.bulan+".zip");
@@ -2481,7 +2583,8 @@ function bangunGabungan(masuk){
   function hariGabung(tgl){
     if(!merged.days[tgl]) merged.days[tgl]={date:tgl,terkunci:false,kesimpulan:"",
       ditutupPada:"",diubahPada:"",aktivitas:[],lampiranData:null,lampiranNama:"",
-      lampiranTipe:"",lampiranDiubahPada:"",lampiranTerhapusPada:"",lampiranBlob:null,lampiranUrl:""};
+      lampiranTipe:"",lampiranDiubahPada:"",lampiranTerhapusPada:"",lampiranBlob:null,lampiranUrl:"",
+      libur:false,liburKet:"",liburDiubahPada:""};
     return merged.days[tgl];
   }
   var devById={}, fileById={}, tombDev={}, tombFile={};
@@ -2574,12 +2677,13 @@ function bangunGabungan(masuk){
   /* Kesimpulan/kunci hari: terakhir diubah, tanpa penanda = perangkat. */
   Object.keys(masuk.days||{}).forEach(function(tgl){
     var f=masuk.days[tgl], dDev=(dev.days||{})[tgl];
-    var berarti=f.aktivitas.length||f.terkunci||f.kesimpulan||f.lampiranData||f.lampiranTerhapusPada;
+    var berarti=f.aktivitas.length||f.terkunci||f.kesimpulan||f.lampiranData||f.lampiranTerhapusPada||f.libur||f.liburDiubahPada;
     if(!dDev){
       if(!berarti&&!merged.days[tgl]) return;
       var h=hariGabung(tgl);
       h.terkunci=!!f.terkunci; h.kesimpulan=f.kesimpulan||"";
       h.ditutupPada=f.ditutupPada||""; h.diubahPada=f.diubahPada||"";
+      h.libur=!!f.libur; h.liburKet=f.liburKet||""; h.liburDiubahPada=f.liburDiubahPada||"";
       if(berarti) ring.hariBaru++;
       return;
     }
@@ -2600,6 +2704,37 @@ function bangunGabungan(masuk){
       ring.konflik++;
       catat("konflik",tgl,"Kesimpulan/kunci hari",dDev.diubahPada||f.diubahPada,
         "Kesimpulan/kunci hari berbeda tapi jam ubah tidak bisa dibandingkan, data perangkat dipertahankan.");
+    }
+  });
+  /* Penanda hari libur per tanggal: terakhir diubah menang,
+     tanpa penanda jam = data perangkat dipertahankan. */
+  var semuaTglLibur={};
+  Object.keys(dev.days||{}).forEach(function(tgl){ semuaTglLibur[tgl]=1; });
+  Object.keys(masuk.days||{}).forEach(function(tgl){ semuaTglLibur[tgl]=1; });
+  Object.keys(semuaTglLibur).sort().forEach(function(tgl){
+    var f=(masuk.days||{})[tgl], dDev=(dev.days||{})[tgl];
+    if(!f) return;
+    if(!dDev) return; /* hari baru dari file sudah membawa liburnya */
+    var samaLibur=!!dDev.libur===!!f.libur&&(dDev.liburKet||"")===(f.liburKet||"");
+    if(samaLibur){
+      var hs=hariGabung(tgl);
+      hs.liburDiubahPada=waktuTerbaru(dDev.liburDiubahPada,f.liburDiubahPada);
+      return;
+    }
+    var mf=waktuMs(f.liburDiubahPada), md=waktuMs(dDev.liburDiubahPada);
+    if(mf!==null&&(md===null||mf>md)){
+      var h=hariGabung(tgl);
+      h.libur=!!f.libur; h.liburKet=f.liburKet||""; h.liburDiubahPada=f.liburDiubahPada||"";
+      catat("diperbarui",tgl,"Hari libur"+(f.liburKet?" · "+f.liburKet:""),f.liburDiubahPada,
+        f.libur?"Ditandai libur di file ("+fmtWaktu(f.liburDiubahPada)+"), ikut ditandai di sini."
+               :"Tanda libur dibatalkan di file ("+fmtWaktu(f.liburDiubahPada)+"), ikut dibatalkan di sini.");
+    }else if(md!==null&&(mf===null||md>mf)){
+      catat("tetap",tgl,"Hari libur"+(dDev.liburKet?" · "+dDev.liburKet:""),dDev.liburDiubahPada,
+        "Penanda libur di perangkat ini lebih baru, dipertahankan.");
+    }else{
+      ring.konflik++;
+      catat("konflik",tgl,"Hari libur",dDev.liburDiubahPada||f.liburDiubahPada,
+        "Penanda libur berbeda tapi jam ubah tidak bisa dibandingkan, data perangkat dipertahankan.");
     }
   });
   /* Lampiran hari per tanggal. */
@@ -2713,7 +2848,8 @@ function bangunGabungan(masuk){
   Object.keys(merged.days).forEach(function(tgl){
     var d=merged.days[tgl];
     if(!d.aktivitas.length&&!d.terkunci&&!d.kesimpulan&&!d.lampiranNama&&
-       !d.lampiranData&&!d.lampiranBlob&&!d.lampiranTerhapusPada) delete merged.days[tgl];
+       !d.lampiranData&&!d.lampiranBlob&&!d.lampiranTerhapusPada&&
+       !d.libur&&!d.liburDiubahPada) delete merged.days[tgl];
   });
   var urut={baru:0,diperbarui:1,lampiran:2,dihapus:3,konflik:4,tetap:5};
   daftar.sort(function(x,y){
@@ -3232,6 +3368,14 @@ function handleAction(b){
     absensiBulan=da.getFullYear()+"-"+pad2(da.getMonth()+1); render();
   }
   else if(act==="absensi-buka"){ tglAktif=b.getAttribute("data-tgl"); go("hariIni"); }
+  else if(act==="libur-tandai") tandaiLiburSheet(b.getAttribute("data-tgl"));
+  else if(act==="libur-tandai-input"){
+    var inpLibur=document.getElementById("liburTglInp");
+    var tglLibur=inpLibur?inpLibur.value:"";
+    if(!validISODate(tglLibur)){ toast("Pilih tanggal libur dulu."); return; }
+    tandaiLiburSheet(tglLibur);
+  }
+  else if(act==="libur-batal") simpanLibur(b.getAttribute("data-tgl"),false,"");
   else if(act==="absensi-pdf") eksporAbsensiPDF();
   else if(act==="absensi-word") eksporAbsensiWord();
   else if(act==="absensi-csv") eksporAbsensiCSV();
