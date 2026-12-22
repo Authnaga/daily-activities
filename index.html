@@ -258,7 +258,7 @@ aside.side{display:none}
 <aside class="side" aria-label="Menu utama">
   <div class="side-brand">
     <span class="side-logo" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.5 2.5L16 9.5"/></svg></span>
-    <span><b>Daily Activities</b><small>Pelaporan harian kegiatan kantor</small><span class="side-ver" id="sideVer">v1.3.1</span></span>
+    <span><b>Daily Activities</b><small>Pelaporan harian kegiatan kantor</small><span class="side-ver" id="sideVer">v1.3.2</span></span>
   </div>
   <nav id="sideNav" aria-label="Menu utama laptop"></nav>
   <div class="side-foot">Data tersimpan lokal di perangkat ini.</div>
@@ -270,7 +270,7 @@ aside.side{display:none}
       <h1>Daily Activities</h1>
       <div class="sub">Pelaporan harian kegiatan kantor</div>
     </div>
-    <span class="ver-badge" id="verBadge">v1.3.1</span>
+    <span class="ver-badge" id="verBadge">v1.3.2</span>
     <div class="top-actions">
       <span class="autosave"><span class="dot"></span><span id="autosaveTxt">Data lokal</span></span>
       <span id="userBar"></span>
@@ -287,14 +287,31 @@ aside.side{display:none}
 /* ================= Daily Activities v1.3.1 =================
    Sistem pelaporan harian standalone (terpisah dari Daily Report
    yang untuk perjalanan). Tanpa menu Persiapan. 1 hari = 1 laporan,
-   isinya timeline aktivitas. Login lokal + Info Login + Kelola
-   Pengguna + Log Aktivitas seperti sistem lain; akun, sesi, dan log
-   terpisah dari data kegiatan. Real kosong: pertama dibuka tanpa
-   data contoh sama sekali. Semua data lokal di perangkat
-   (localStorage), offline penuh tanpa CDN/font eksternal. */
-var APP_VERSION = "1.3.1";
+   isinya timeline aktivitas. Login lokal campuran + Info Login +
+   Kelola Pengguna + Log Aktivitas; akun, sesi, dan log terpisah
+   dari data kegiatan. Data PRIBADI per akun: admin memakai kunci
+   data lama apa adanya, anggota lain kunci baru berimbuhan
+   username dan mulai kosong. Hak akses per akun: 'edit' atau
+   'lihat' (lihat saja); admin utama selalu penuh. Hapus dan reset
+   hanya admin. Real kosong: pertama dibuka tanpa data contoh sama
+   sekali. Semua data lokal di perangkat (localStorage), offline
+   penuh tanpa CDN/font eksternal. */
+var APP_VERSION = "1.3.2";
 var LS_KEY = "daily-activities-v1";
 var LS_SNAP = "daily-activities-snapshots-v1";
+/* Pola kunci data per akun. Admin = kunci lama persis (data lama
+   utuh, tanpa migrasi). Anggota lain = kunci lama + imbuhan
+   username, mulai kosong. Snapshot mengikuti pola yang sama. */
+function kunciDataUntuk(username){
+  username=String(username||"").trim().toLowerCase();
+  if(!username) return null;
+  return username==="admin" ? LS_KEY : LS_KEY+"::user::"+username;
+}
+function kunciSnapUntuk(username){
+  username=String(username||"").trim().toLowerCase();
+  if(!username) return null;
+  return username==="admin" ? LS_SNAP : LS_SNAP+"::user::"+username;
+}
 var LS_AUTH = "daily-activities-auth-v1";
 var LS_LOG = "daily-activities-log-v1";
 /* Kategori bawaan fokus kegiatan kantor (lapangan di Daily Report).
@@ -398,26 +415,49 @@ function normalizeState(s){
   out.lastUpdateCheck=str(s.lastUpdateCheck);
   return out;
 }
-function loadState(){
+function loadState(username){
+  var kunci=kunciDataUntuk(username);
+  if(!kunci) return stateKosong();
   try{
-    var raw=localStorage.getItem(LS_KEY);
+    var raw=localStorage.getItem(kunci);
     if(raw){ var s=JSON.parse(raw); if(s&&typeof s==="object") return normalizeState(s); }
   }catch(e){}
   var kosong=stateKosong();
-  try{ localStorage.setItem(LS_KEY,JSON.stringify(kosong)); }catch(e){}
+  try{ localStorage.setItem(kunci,JSON.stringify(kosong)); }catch(e){}
   return kosong;
 }
-var state = loadState();
+/* state hanya berisi data akun aktif (stateUsername). Sebelum login
+   state kosong: data admin/anggota tidak dimuat/ditampilkan. */
+var state = stateKosong();
+var stateUsername = null;
+function muatStateUntuk(username){
+  stateUsername=username?String(username).trim().toLowerCase():null;
+  state=stateUsername?loadState(stateUsername):stateKosong();
+  return state;
+}
 function save(msg){
+  /* Guard simpan pusat: hanya akun aktif berhak 'edit' (admin utama
+     selalu penuh) yang bisa menulis, dan hanya ke kunci akunnya
+     sendiri. Penolakan memuat ulang data tersimpan supaya perubahan
+     di memori ikut batal, bukan hanya tidak tertulis. */
+  var u=(typeof currentUser==="function")?currentUser():null;
+  if(!u||u.username!==stateUsername||!bisaEdit()){
+    if(u) muatStateUntuk(u.username); else muatStateUntuk(null);
+    toast(u?"🔒 Akun lihat saja: menyimpan perubahan tidak diizinkan. Anda hanya bisa melihat, memfilter, dan mengekspor laporan."
+           :"🔒 Masuk dulu untuk menyimpan data.");
+    return false;
+  }
   try{
-    localStorage.setItem(LS_KEY,JSON.stringify(state));
+    localStorage.setItem(kunciDataUntuk(stateUsername),JSON.stringify(state));
     var d=new Date();
     var el=document.getElementById("autosaveTxt");
     if(el) el.textContent="Tersimpan "+pad2(d.getHours())+":"+pad2(d.getMinutes())+":"+pad2(d.getSeconds());
   }catch(e){
     toast("⚠️ Penyimpanan penuh — hapus foto besar atau buat backup lalu reset.");
+    return false;
   }
   if(msg) toast(msg);
+  return true;
 }
 function getDay(tgl){ return state.days[tgl]||null; }
 function ensureDay(tgl){
@@ -517,13 +557,19 @@ if(!authStore.lastLogin||typeof authStore.lastLogin!=="object") authStore.lastLo
 if(!authStore.prevLogin||typeof authStore.prevLogin!=="object") authStore.prevLogin={};
 function akunAwal(){
   return {username:"admin",passwordHash:"3ce75c59c3f59cd98020d4a8848a2b46f0b1fccd1fcb0a82251256efe5384f75",passwordHashFallback:"fnv-cd1afbe5",
-    nama:"Admin Daily Activities",jabatan:"Admin",utama:true,aktif:true};
+    nama:"Admin Daily Activities",jabatan:"Admin",utama:true,aktif:true,akses:"edit"};
 }
 if(!Array.isArray(authStore.users)||!authStore.users.length) authStore.users=[akunAwal()];
 var adminUtama = authStore.users.filter(function(u){return u.username==="admin";})[0];
 if(!adminUtama){ authStore.users.unshift(akunAwal()); }
-else{ adminUtama.utama=true; adminUtama.aktif=true; adminUtama.jabatan="Admin"; }
-authStore.users.forEach(function(u){ if(u.aktif==null) u.aktif=true; });
+else{ adminUtama.utama=true; adminUtama.aktif=true; adminUtama.jabatan="Admin"; adminUtama.akses="edit"; }
+authStore.users.forEach(function(u){
+  if(u.aktif==null) u.aktif=true;
+  /* Pengguna lama tanpa field akses = 'edit'; admin utama selalu
+     penuh ('edit') dan tidak bisa diturunkan haknya. */
+  if(u.utama||u.username==="admin"){ u.utama=true; u.akses="edit"; }
+  else if(u.akses!=="edit"&&u.akses!=="lihat") u.akses="edit";
+});
 function userByUsername(u){
   u=String(u||"").trim().toLowerCase();
   return authStore.users.filter(function(x){return x.username===u;})[0]||null;
@@ -567,7 +613,40 @@ function cekPassword(u,password){
 }
 saveAuth();
 function currentUser(){ return authStore.session?userByUsername(authStore.session.username):null; }
-function isAdmin(){ var u=currentUser(); return !!u&&u.jabatan==="Admin"; }
+function isAdmin(){ var u=currentUser(); return !!u&&(u.utama||u.username==="admin"||u.jabatan==="Admin"); }
+function aksesPengguna(u){
+  if(!u) return null;
+  if(u.utama||u.username==="admin") return "edit";
+  return u.akses==="lihat"?"lihat":"edit";
+}
+function labelAkses(u){
+  if(!u) return "—";
+  if(u.utama||u.username==="admin") return "Admin utama · akses penuh";
+  return aksesPengguna(u)==="lihat"?"Lihat saja":"Edit";
+}
+function bisaEdit(){ var u=currentUser(); return !!u&&aksesPengguna(u)==="edit"; }
+/* Kelola pengguna/hapus/reset hanya admin berhak edit; akun
+   'lihat' tidak bisa walau jabatannya Admin. Admin utama selalu bisa. */
+function bisaKelola(){ return isAdmin()&&bisaEdit(); }
+function wajibEdit(aksi){
+  if(bisaEdit()) return true;
+  toast(currentUser()
+    ?"🔒 Akun lihat saja: "+aksi+" tidak diizinkan. Anda hanya bisa melihat, memfilter, dan mengekspor laporan."
+    :"🔒 Masuk dulu untuk "+aksi+".");
+  return false;
+}
+function wajibAdmin(aksi){
+  if(bisaKelola()) return true;
+  toast("🔒 Hanya admin yang bisa "+aksi+".");
+  return false;
+}
+/* Muat data akun sesi yang tersimpan; tanpa sesi state tetap kosong
+   supaya data akun mana pun tidak tampil sebelum login. */
+(function(){
+  var u=currentUser();
+  if(u&&!u.aktif){ authStore.session=null; saveAuth(); u=null; }
+  muatStateUntuk(u?u.username:null);
+})();
 function initials(name){
   return String(name||"?").split(/\s+/).map(function(w){return w[0];}).slice(0,2).join("").toUpperCase();
 }
@@ -606,7 +685,7 @@ function renderUserBar(){
   document.body.classList.toggle("logged-out",!u);
   if(!u){ el.innerHTML=""; return; }
   el.innerHTML='<button class="user-chip" data-action="goto" data-view="infoLogin" type="button" aria-label="Info login '+esc(u.nama)+'">'+
-    '<span class="ava">'+esc(initials(u.nama))+'</span><span><b>'+esc(u.nama)+'</b><span>'+esc(u.jabatan)+' · @'+esc(u.username)+'</span></span></button>';
+    '<span class="ava">'+esc(initials(u.nama))+'</span><span><b>'+esc(u.nama)+'</b><span>'+esc(u.jabatan)+' · @'+esc(u.username)+(aksesPengguna(u)==="lihat"?' · Lihat saja':"")+'</span></span></button>';
   bindActions(el);
 }
 function doLogout(){
@@ -616,6 +695,7 @@ function doLogout(){
     "Ya, Keluar",function(){
       addLog("Login","Keluar (logout)","Sesi diakhiri dari "+perangkatRingkas()+".");
       authStore.session=null; saveAuth();
+      muatStateUntuk(null); formCtx=null; cariKata=""; filterKategori="Semua";
       currentView="hariIni"; renderNav(); render();
       toast("Sudah keluar. Sampai jumpa!");
     });
@@ -716,18 +796,21 @@ function viewHariIni(){
     html+='<div class="lock-banner">🔒 Hari ini sudah diselesaikan dan terkunci. Aktivitas tidak bisa ditambah, diubah, atau dihapus sampai kuncinya dibuka.'+
       (d.kesimpulan?'<br><b>Kesimpulan:</b> '+esc(d.kesimpulan):"")+'</div>';
   }
+  if(!bisaEdit()){
+    html+='<div class="lock-banner">👁️ Akun <b>lihat saja</b> — data pribadi per akun (@'+esc(currentUser()?currentUser().username:"")+'). Anda bisa melihat, memfilter, dan mengekspor laporan, tetapi tidak bisa menambah, mengubah, menghapus, atau mereset data.</div>';
+  }
   html+='<h3 style="color:var(--green);font-size:15.5px;margin:4px 0 10px">Timeline aktivitas</h3>';
   if(!acts.length){
     html+=emptyState("📝","Belum ada aktivitas "+(tgl===todayISO()?"hari ini":"di tanggal ini"),
       "Catat kegiatan pertama: jam terisi otomatis, cukup isi nama kegiatan dan hasilnya.",
-      (d&&d.terkunci)?"":'<button class="btn btn-primary" data-action="tambah-aktivitas" type="button">＋ Catat Aktivitas</button>');
+      ((d&&d.terkunci)||!bisaEdit())?"":'<button class="btn btn-primary" data-action="tambah-aktivitas" type="button">＋ Catat Aktivitas</button>');
   }else{
     html+='<div class="tl">'+acts.map(function(a){ return kartuAktivitas(tgl,a,d&&d.terkunci); }).join("")+'</div>';
   }
-  if(!(d&&d.terkunci)){
+  if(bisaEdit()&&!(d&&d.terkunci)){
     html+='<button class="btn btn-primary btn-block" data-action="tambah-aktivitas" type="button" style="min-height:50px;font-size:15.5px">＋ Catat Aktivitas</button>';
     html+='<button class="btn btn-block" data-action="selesaikan-hari" type="button" style="margin-top:9px">✔ Selesaikan Hari</button>';
-  }else{
+  }else if(bisaEdit()){
     html+='<button class="btn btn-block" data-action="buka-kunci" type="button" style="min-height:48px">🔓 Buka Kunci Hari Ini</button>';
   }
   return html;
@@ -751,11 +834,11 @@ function kartuAktivitas(tgl,a,terkunci){
                       :' <span class="pill pill-amber">belum tuntas</span>')+'</p>';
   }
   if(a.foto) html+='<img class="foto" src="'+a.foto+'" alt="Foto bukti '+esc(a.nama)+'">';
-  if(!terkunci){
+  if(!terkunci&&bisaEdit()){
     html+='<div class="actions">'+
       '<button class="btn btn-sm" data-action="edit-aktivitas" data-id="'+esc(a.id)+'" type="button">✏️ Edit</button>'+
       '<button class="btn btn-sm" data-action="salin-aktivitas" data-id="'+esc(a.id)+'" type="button">⧉ Salin</button>'+
-      '<button class="btn btn-sm btn-danger" data-action="hapus-aktivitas" data-id="'+esc(a.id)+'" type="button">🗑️ Hapus</button></div>';
+      (bisaKelola()?'<button class="btn btn-sm btn-danger" data-action="hapus-aktivitas" data-id="'+esc(a.id)+'" type="button">🗑️ Hapus</button>':"")+'</div>';
   }
   return html+'</div>';
 }
@@ -763,6 +846,7 @@ function kartuAktivitas(tgl,a,terkunci){
 /* ================= FORM AKTIVITAS (halaman penuh) ================= */
 var formCtx=null; /* {tgl, editId, kategori, status, foto} */
 function bukaFormAktivitas(tgl,editId,salinDari){
+  if(!wajibEdit(editId?"mengubah aktivitas":"menambah aktivitas")) return;
   var d=getDay(tgl);
   if(d&&d.terkunci){ toast("🔒 Hari ini terkunci. Buka kunci dulu untuk mengubah."); return; }
   var a=null;
@@ -795,14 +879,15 @@ function chipKategoriHTML(){
   (state.kategoriCustom||[]).forEach(function(k){ custom[k.toLowerCase()]=k; });
   return daftarKategori().map(function(k){
     var tombol='<button type="button" class="chip'+(k===formCtx.kategori?" on":"")+'" data-chip-kategori="'+esc(k)+'">'+esc(k)+'</button>';
-    if(custom[k.toLowerCase()]){
+    if(custom[k.toLowerCase()]&&bisaKelola()){
       return '<span class="chip-wrap">'+tombol+
         '<button type="button" class="chip-x" data-hapus-kategori="'+esc(k)+'" aria-label="Hapus kategori '+esc(k)+' dari pilihan" title="Hapus dari pilihan">×</button></span>';
     }
     return tombol;
-  }).join("")+'<button type="button" class="chip chip-add" id="btnTambahKategori">＋ Tambah Kategori</button>';
+  }).join("")+(bisaEdit()?'<button type="button" class="chip chip-add" id="btnTambahKategori">＋ Tambah Kategori</button>':"");
 }
 function viewFormAktivitas(){
+  if(!bisaEdit()) return emptyState("🔒","Akun lihat saja","Akun lihat saja tidak bisa menambah atau mengubah aktivitas. Anda hanya bisa melihat, memfilter, dan mengekspor laporan.");
   if(!formCtx) return viewHariIni();
   var a=formCtx.awal||{};
   var judul=formCtx.editId?"✏️ Edit Aktivitas":(formCtx.salin?"⧉ Salin Aktivitas":"＋ Catat Aktivitas");
@@ -849,7 +934,7 @@ function viewFormAktivitas(){
 function fotoAreaHTML(){
   if(formCtx&&formCtx.foto){
     return '<img class="foto-preview" src="'+formCtx.foto+'" alt="Pratinjau foto bukti">'+
-      '<div class="row" style="margin-bottom:12px"><button class="btn btn-sm btn-danger" data-action="hapus-foto" type="button">🗑️ Hapus Foto</button></div>';
+      (bisaKelola()?'<div class="row" style="margin-bottom:12px"><button class="btn btn-sm btn-danger" data-action="hapus-foto" type="button">🗑️ Hapus Foto</button></div>':"");
   }
   return '<p class="small muted" style="margin-bottom:10px">Belum ada foto. Foto dikompres otomatis sebelum disimpan di perangkat.</p>';
 }
@@ -879,6 +964,7 @@ function prosesFoto(file){
   });
 }
 function simpanAktivitas(form){
+  if(!wajibEdit("menyimpan aktivitas")) return;
   var fd=new FormData(form);
   var nama=String(fd.get("nama")||"").trim();
   var titik=formCtx.jenisWaktu==="titik";
@@ -936,6 +1022,7 @@ function ringkasanHari(tgl){
   };
 }
 function viewSelesaikanHari(){
+  if(!bisaEdit()) return emptyState("🔒","Akun lihat saja","Akun lihat saja tidak bisa menyelesaikan atau mengunci hari.");
   var tgl=tglAktif, d=getDay(tgl), r=ringkasanHari(tgl);
   if(d&&d.terkunci) return viewHariIni();
   var html='<h2 class="view-title">✔ Selesaikan Hari</h2>'+
@@ -1031,7 +1118,7 @@ function viewTindakLanjut(){
       return '<div class="item"><div class="row"><h4 style="flex:1;min-width:190px">'+esc(x.a.tindakLanjut)+'</h4>'+
         (x.a.tindakTarget?'<span class="pill '+(lewat?"pill-red":"pill-amber")+'">target '+esc(fmtTglSingkat(x.a.tindakTarget))+(lewat?" · lewat":"")+'</span>':'<span class="pill pill-grey">tanpa target</span>')+'</div>'+
         '<div class="meta">Dari '+esc(fmtTgl(x.tgl))+' · kegiatan "'+esc(x.a.nama)+'"'+(x.a.lokasi?" · 📍 "+esc(x.a.lokasi):"")+'</div>'+
-        '<div class="actions"><button class="btn btn-sm btn-primary" data-action="tindak-selesai" data-tgl="'+x.tgl+'" data-id="'+esc(x.a.id)+'" type="button">✓ Tandai Selesai</button>'+
+        '<div class="actions">'+(bisaEdit()?'<button class="btn btn-sm btn-primary" data-action="tindak-selesai" data-tgl="'+x.tgl+'" data-id="'+esc(x.a.id)+'" type="button">✓ Tandai Selesai</button>':"")+
         '<button class="btn btn-sm" data-action="kal-klik" data-tgl="'+x.tgl+'" type="button">Lihat Asalnya</button></div></div>';
     }).join("")+'</div>';
   return html;
@@ -1563,10 +1650,13 @@ function mintaPPT(){
 
 /* ================= LAINNYA: backup, checklist, versi, reset ================= */
 function loadSnapshots(){
-  try{ var s=JSON.parse(localStorage.getItem(LS_SNAP)||"[]"); return Array.isArray(s)?s:[]; }catch(e){ return []; }
+  var kunci=kunciSnapUntuk(stateUsername);
+  if(!kunci) return [];
+  try{ var s=JSON.parse(localStorage.getItem(kunci)||"[]"); return Array.isArray(s)?s:[]; }catch(e){ return []; }
 }
 function saveSnapshots(list){
-  try{ localStorage.setItem(LS_SNAP,JSON.stringify(list.slice(0,5))); return true; }
+  if(!wajibEdit("menyimpan snapshot")) return false;
+  try{ localStorage.setItem(kunciSnapUntuk(stateUsername),JSON.stringify(list.slice(0,5))); return true; }
   catch(e){ toast("⚠️ Penyimpanan penuh untuk snapshot. Hapus snapshot lama/foto besar."); return false; }
 }
 function checksum(str){
@@ -1586,7 +1676,7 @@ function paketBackup(){
   var data=JSON.parse(JSON.stringify(state));
   return checksum(JSON.stringify(data)).then(function(cs){
     return {app:"daily-activities",nama:"Daily Activities",version:APP_VERSION,
-      dieksporPada:new Date().toISOString(),checksum:cs,data:data};
+      pemilik:stateUsername||"",dieksporPada:new Date().toISOString(),checksum:cs,data:data};
   });
 }
 function viewLainnya(){
@@ -1599,30 +1689,34 @@ function viewLainnya(){
     '<button class="btn btn-primary" data-action="goto" data-view="laporan" type="button">📄 Buka Laporan &amp; Ekspor</button></div>';
   html+='<div class="card"><h3>👤 Akun &amp; Log</h3>'+
     '<dl class="kv">'+kv("Masuk sebagai",uLogin?esc(uLogin.nama+" · "+uLogin.jabatan+" · @"+uLogin.username):"—")+
+    kv("Hak akses",uLogin?esc(labelAkses(uLogin)):"—")+
+    kv("Data","Data pribadi per akun — yang tampil hanya data @"+esc(uLogin?uLogin.username:""))+
     kv("Login terakhir",uLogin?esc(fmtWaktu(authStore.lastLogin[uLogin.username])):"—")+
     kv("Log aktivitas",logStore.length+" catatan"+(logStore.length?" · terakhir: "+esc(logStore[0].aksi)+" ("+esc(fmtWaktu(logStore[0].waktu))+")":""))+'</dl>'+
     '<div class="row"><button class="btn btn-primary" data-action="goto" data-view="infoLogin" type="button">👤 Info Login</button>'+
-    (isAdmin()?'<button class="btn" data-action="goto" data-view="kelolaPengguna" type="button">👥 Kelola Pengguna ('+authStore.users.length+' ID)</button>':"")+
+    (bisaKelola()?'<button class="btn" data-action="goto" data-view="kelolaPengguna" type="button">👥 Kelola Pengguna ('+authStore.users.length+' ID)</button>':"")+
     '<button class="btn" data-action="goto" data-view="logAktivitas" type="button">🧾 Log Aktivitas</button>'+
     '<button class="btn btn-danger" data-action="logout" type="button">Keluar</button></div></div>';
   html+='<div class="card"><h3>💾 Backup Terpadu</h3>'+
     '<p class="small" style="line-height:1.7">Data saat ini: <b>'+esc(ringkasanData(state))+'</b>. '+
-    'Backup berisi seluruh hari, aktivitas, foto, kesimpulan, kategori manual, dan checklist, dilengkapi checksum SHA-256 untuk memastikan file tidak rusak/berubah. '+
-    'Akun, password, sesi, dan log aktivitas <b>tidak</b> ikut file backup.</p>'+
+    'Backup hanya berisi data akun aktif <b>@'+esc(uLogin?uLogin.username:"")+'</b>: seluruh hari, aktivitas, foto, kesimpulan, kategori manual, dan checklist akun ini, dilengkapi checksum SHA-256 untuk memastikan file tidak rusak/berubah. '+
+    'Data akun lain, akun, password, sesi, dan log aktivitas <b>tidak</b> ikut file backup.</p>'+
     '<div class="row" style="margin-top:12px">'+
     '<button class="btn btn-primary" data-action="backup-download" type="button">⬇️ Unduh Backup</button>'+
-    '<button class="btn" data-action="snapshot-buat" type="button">📸 Buat Snapshot Lokal</button></div>'+
-    '<hr class="sep"><label class="f"><span>Pulihkan dari file backup</span>'+
-    '<input type="file" id="restoreFile" accept=".json,application/json"></label>'+
-    '<p class="small muted">Setelah memilih file, isinya ditampilkan sebagai pratinjau dan checksum diverifikasi sebelum data diganti.</p>';
+    (bisaEdit()?'<button class="btn" data-action="snapshot-buat" type="button">📸 Buat Snapshot Lokal</button>':"")+'</div>'+
+    (bisaEdit()
+      ?'<hr class="sep"><label class="f"><span>Pulihkan dari file backup ke akun @'+esc(uLogin?uLogin.username:"")+'</span>'+
+       '<input type="file" id="restoreFile" accept=".json,application/json"></label>'+
+       '<p class="small muted">Setelah memilih file, isinya ditampilkan sebagai pratinjau dan checksum diverifikasi sebelum data akun ini diganti.</p>'
+      :'<p class="small muted" style="margin-top:10px">👁️ Akun lihat saja boleh mengunduh backup/ekspor, tetapi tidak bisa memulihkan (impor) atau membuat snapshot.</p>');
   if(snaps.length){
     html+='<hr class="sep"><h3 style="font-size:14px">📸 Snapshot lokal ('+snaps.length+'/5)</h3>'+
       snaps.map(function(s){
         return '<div class="item"><div class="row"><h4 style="flex:1;min-width:190px">'+esc(s.label)+'</h4>'+
           '<span class="pill pill-grey">'+esc(String(s.checksum||"").slice(0,12))+'…</span></div>'+
           '<div class="meta">'+esc(s.at)+' · '+esc(s.ringkasan)+'</div>'+
-          '<div class="actions"><button class="btn btn-sm" data-action="snapshot-preview" data-id="'+esc(s.id)+'" type="button">👁️ Pratinjau &amp; Pulihkan</button>'+
-          '<button class="btn btn-sm btn-danger" data-action="snapshot-hapus" data-id="'+esc(s.id)+'" type="button">🗑️ Hapus</button></div></div>';
+          '<div class="actions">'+(bisaEdit()?'<button class="btn btn-sm" data-action="snapshot-preview" data-id="'+esc(s.id)+'" type="button">👁️ Pratinjau &amp; Pulihkan</button>':"")+
+          (bisaKelola()?'<button class="btn btn-sm btn-danger" data-action="snapshot-hapus" data-id="'+esc(s.id)+'" type="button">🗑️ Hapus</button>':"")+'</div></div>';
       }).join("");
   }
   html+='</div>';
@@ -1631,7 +1725,7 @@ function viewLainnya(){
     CHECKLIST_DEF.map(function(c){
       var st=state.checklist[c[0]]||"Belum diuji";
       return '<div class="check-item"><div class="t"><b>'+esc(c[1])+'</b><span>'+esc(c[2])+'</span></div>'+
-        '<select data-checklist="'+c[0]+'" aria-label="Status uji '+esc(c[1])+'">'+
+        '<select data-checklist="'+c[0]+'"'+(bisaEdit()?"":" disabled")+' aria-label="Status uji '+esc(c[1])+'">'+
         ["Belum diuji","Lulus","Gagal"].map(function(o){return '<option'+(o===st?" selected":"")+'>'+o+'</option>';}).join("")+
         '</select></div>';
     }).join("")+'</div>';
@@ -1641,15 +1735,19 @@ function viewLainnya(){
     kv("Cek update terakhir",esc(state.lastUpdateCheck||"Belum pernah"))+'</dl>'+
     '<div class="row"><button class="btn btn-primary" data-action="cek-update" type="button">↻ Cek Update</button>'+
     '<span class="small muted">Saat online, versi terbaru terpasang otomatis pada pembukaan berikutnya.</span></div></div>';
-  html+='<div class="card" style="border-color:#e3b3aa"><h3 style="color:var(--red)">⚠️ Reset Data</h3>'+
-    '<p class="small" style="line-height:1.7">Mengosongkan <b>semua</b> hari, aktivitas, foto, kesimpulan, kategori manual (kembali ke kategori bawaan kantor), checklist, dan snapshot lokal kembali ke nol. '+
-    'Akun login, sesi, dan log aktivitas <b>tidak</b> ikut terhapus. Buat backup dulu bila data masih diperlukan.</p>'+
-    '<div class="row" style="margin-top:12px"><button class="btn btn-danger" data-action="reset-data" type="button">🗑️ Reset Kosongkan Semua Data</button></div></div>';
+  if(bisaKelola()){
+    html+='<div class="card" style="border-color:#e3b3aa"><h3 style="color:var(--red)">⚠️ Reset Data Akun Ini</h3>'+
+      '<p class="small" style="line-height:1.7">Mengosongkan data akun aktif <b>@'+esc(uLogin?uLogin.username:"")+'</b> saja: semua hari, aktivitas, foto, kesimpulan, kategori manual (kembali ke kategori bawaan kantor), checklist, dan snapshot lokal akun ini kembali ke nol. '+
+      'Data akun lain, akun login, sesi, dan log aktivitas <b>tidak</b> ikut terhapus. Reset data akun lain hanya lewat Kelola Pengguna. Buat backup dulu bila data masih diperlukan.</p>'+
+      '<div class="row" style="margin-top:12px"><button class="btn btn-danger" data-action="reset-data" type="button">🗑️ Reset Data @'+esc(uLogin?uLogin.username:"")+'</button></div></div>';
+  }
   return html;
 }
 function cekUpdate(){
-  state.lastUpdateCheck=fmtTglSingkat(todayISO())+" "+nowTime().replace(":", ".");
-  save();
+  if(bisaEdit()){
+    state.lastUpdateCheck=fmtTglSingkat(todayISO())+" "+nowTime().replace(":", ".");
+    save();
+  }
   addLog("Sistem","Cek update","Versi di perangkat v"+APP_VERSION+".");
   var done=function(msg){ toast(msg); if(currentView==="lainnya") render(); };
   if("serviceWorker" in navigator&&navigator.serviceWorker.getRegistration){
@@ -1662,13 +1760,15 @@ function cekUpdate(){
   }else done("↻ Daily Activities v"+APP_VERSION+" — buka saat online untuk menerima versi terbaru.");
 }
 function previewRestore(paket,sumber){
+  if(!wajibEdit("mengimpor/memulihkan backup")) return;
   var data=normalizeState(paket.data||paket);
   var hitung=hitungData(data);
   var sekarang=hitungData(state);
   var verifikasi=function(csOk){
     openSheet(sheetHead("👁️ Pratinjau Pulihkan Data",
-      "Sumber: "+esc(sumber)+". Data saat ini akan <b>diganti</b> dengan isi backup ini. Akun, sesi, dan log tidak berubah.")+
+      "Sumber: "+esc(sumber)+". Data akun aktif <b>@"+esc(stateUsername||"")+"</b> akan <b>diganti</b> dengan isi backup ini. Data akun lain, akun, sesi, dan log tidak berubah.")+
       '<dl class="kv">'+
+      (paket.pemilik?kv("Pemilik backup","@"+esc(paket.pemilik)+(paket.pemilik!==stateUsername?" — berbeda dari akun aktif @"+esc(stateUsername||"")+", pastikan memang mau dipulihkan ke akun ini":"")):"")+
       kv("Checksum",csOk===null?"Tidak ada di file":(csOk?"✓ Cocok (SHA-256)":"✕ TIDAK cocok — file mungkin rusak/berubah"))+
       kv("Isi backup",hitung.hari+" hari terisi · "+hitung.aktivitas+" aktivitas · "+hitung.foto+" foto · "+hitung.tindakBelum+" tindak lanjut belum tuntas · "+hitung.kategoriCustom+" kategori manual")+
       kv("Data saat ini",sekarang.hari+" hari terisi · "+sekarang.aktivitas+" aktivitas · "+sekarang.foto+" foto")+
@@ -1677,7 +1777,8 @@ function previewRestore(paket,sumber){
       '<button class="btn" data-action="tutup-sheet" type="button">Batal</button></div>');
     bindActions(document.getElementById("sheet"));
     document.getElementById("restoreOk").addEventListener("click",function(){
-      state=data; save(); closeSheet();
+      if(!wajibEdit("mengimpor/memulihkan backup")) return;
+      state=data; if(!save()) return; closeSheet();
       addLog("Backup","Data dipulihkan","Dari "+sumber+": "+ringkasanData(state)+".");
       tglAktif=todayISO(); laporanTgl=todayISO();
       toast("✅ Data dipulihkan: "+ringkasanData(state)+".");
@@ -1718,15 +1819,17 @@ function viewInfoLogin(){
     '<button class="btn btn-danger" data-action="logout" type="button">Keluar</button></div>'+
     '<dl class="kv">'+
     kv("ID pengguna","@"+esc(u.username))+kv("Nama",esc(u.nama))+kv("Jabatan",esc(u.jabatan))+
+    kv("Peran / hak akses",esc(labelAkses(u))+(aksesPengguna(u)==="lihat"?" — hanya melihat, memfilter, dan mengekspor":" — bisa menambah/mengubah data sendiri"+(bisaKelola()?", termasuk kelola pengguna, hapus, dan reset":"; hapus dan reset hanya admin")))+
+    kv("Data","Data pribadi per akun — yang tampil, terbackup, dan terlaporkan hanya data @"+esc(u.username))+
     kv("Status akun",u.aktif?"Aktif":"Nonaktif")+
     kv("Sesi mulai",esc(fmtWaktu(authStore.session?authStore.session.loginAt:"")))+
     kv("Login terakhir",esc(fmtWaktu(authStore.lastLogin[u.username])))+
     kv("Login sebelumnya",esc(fmtWaktu(authStore.prevLogin[u.username])))+
     kv("Perangkat",esc(perangkatRingkas()))+
     kv("Versi aplikasi","Daily Activities v"+APP_VERSION)+'</dl>'+
-    '<p class="small" style="line-height:1.7;background:var(--green-soft);border-radius:12px;padding:12px 14px">Login ini <b>lokal di perangkat</b>, bukan akun server/online. Akun, sesi, dan log aktivitas hanya tersimpan di perangkat ini dan tetap berfungsi offline. Reset data dan backup/pulihkan tidak menghapus akun, sesi, dan log.</p>'+
+    '<p class="small" style="line-height:1.7;background:var(--green-soft);border-radius:12px;padding:12px 14px">Login ini <b>lokal di perangkat</b>, bukan akun server/online. Akun, sesi, dan log aktivitas hanya tersimpan di perangkat ini dan tetap berfungsi offline. <b>Data pribadi per akun:</b> berganti akun memuat data akun itu saja; data akun lain tidak tampil. Reset data dan backup/pulihkan tidak menghapus akun, sesi, dan log.</p>'+
     '<div class="row" style="margin-top:14px">'+
-    (isAdmin()?'<button class="btn btn-primary" data-action="goto" data-view="kelolaPengguna" type="button">👥 Kelola Pengguna</button>':"")+
+    (bisaKelola()?'<button class="btn btn-primary" data-action="goto" data-view="kelolaPengguna" type="button">👥 Kelola Pengguna</button>':"")+
     '<button class="btn" data-action="goto" data-view="logAktivitas" type="button">🧾 Log Aktivitas ('+logStore.length+')</button>'+
     '<button class="btn" data-action="goto" data-view="lainnya" type="button">⚙️ Lainnya</button></div></div>';
   html+='<div class="card"><h3>🔑 Ganti Password</h3>'+
@@ -1738,10 +1841,10 @@ function viewInfoLogin(){
   return html;
 }
 function viewKelolaPengguna(){
-  if(!isAdmin()) return '<h2 class="view-title">Kelola Pengguna</h2>'+
-    emptyState("🔒","Hanya untuk admin","Kelola Pengguna hanya bisa dibuka oleh akun admin.");
+  if(!bisaKelola()) return '<h2 class="view-title">Kelola Pengguna</h2>'+
+    emptyState("🔒","Hanya untuk admin","Kelola Pengguna hanya bisa dibuka oleh akun admin berhak edit. Akun anggota dan akun lihat saja tidak bisa mengubah hak akses, menghapus akun, atau menaikkan diri menjadi admin.");
   var html='<h2 class="view-title">Kelola Pengguna</h2>'+
-    '<p class="view-sub">'+authStore.users.length+' ID terdaftar di perangkat ini. Pengguna baru bisa langsung login lokal setelah ditambah.</p>';
+    '<p class="view-sub">'+authStore.users.length+' ID terdaftar di perangkat ini. Pengguna baru bisa langsung login lokal setelah ditambah, mulai dengan data pribadi kosong. Hak <b>Edit</b> bisa menambah/mengubah data sendiri (hapus &amp; reset tetap hanya admin); hak <b>Lihat saja</b> hanya melihat, memfilter, dan mengekspor. Admin utama selalu akses penuh dan tidak bisa dihapus/diturunkan/diubah haknya.</p>';
   html+='<div class="card"><h3>👥 Daftar Pengguna <span class="spacer"></span>'+
     '<button class="btn btn-primary btn-sm" data-action="tambah-pengguna" type="button">＋ Tambah ID</button></h3>'+
     authStore.users.map(function(u){
@@ -1751,33 +1854,47 @@ function viewKelolaPengguna(){
         (u.utama?' <span class="pill pill-amber">Admin utama</span>':"")+'</h4>'+
         '<div class="meta">@'+esc(u.username)+' · '+esc(u.jabatan)+' · '+(u.aktif?"Aktif":"Nonaktif")+
         '<br>Login terakhir: '+esc(fmtWaktu(authStore.lastLogin[u.username]))+'</div></div>'+
+        '<span class="pill '+(aksesPengguna(u)==="lihat"?"pill-amber":"pill-green")+'">'+esc(labelAkses(u))+'</span>'+
         (u.aktif?'<span class="pill pill-green">Aktif</span>':'<span class="pill pill-red">Nonaktif</span>')+'</div>'+
         '<div class="actions">'+
         '<button class="btn btn-sm" data-action="edit-pengguna" data-id="'+esc(u.username)+'" type="button">✏️ Edit</button>'+
         '<button class="btn btn-sm" data-action="reset-password" data-id="'+esc(u.username)+'" type="button">🔑 Reset Password</button>'+
+        (!u.utama&&!me?'<button class="btn btn-sm btn-danger" data-action="reset-data-pengguna" data-id="'+esc(u.username)+'" type="button">🗑️ Reset Data</button>':"")+
         (!u.utama&&!me?'<button class="btn btn-sm btn-danger" data-action="hapus-pengguna" data-id="'+esc(u.username)+'" type="button">🗑️ Hapus</button>':"")+
         '</div></div>';
     }).join("")+'</div>';
   return html;
 }
 function formPengguna(u){
-  if(!isAdmin()){ toast("Kelola Pengguna hanya untuk admin."); return; }
+  if(!wajibAdmin("mengelola pengguna")) return;
   var isNew=!u;
-  u=u||{username:"",nama:"",jabatan:"Agronomis",aktif:true};
+  u=u||{username:"",nama:"",jabatan:"Agronomis",aktif:true,akses:"edit"};
+  var me=!isNew&&currentUser()&&currentUser().username===u.username;
+  var kunciHak=!!u.utama||me;
+  if(!isNew&&u.utama&&!(currentUser()&&currentUser().utama)){
+    toast("🔒 Admin utama hanya bisa diedit oleh admin utama sendiri."); return;
+  }
   openSheet(sheetHead(isNew?"＋ Tambah ID Pengguna":"✏️ Edit Pengguna",
-    isNew?"ID baru langsung bisa login lokal di perangkat ini.":"Ubah nama, jabatan, dan status akun. ID tidak bisa diganti.")+
+    isNew?"ID baru langsung bisa login lokal di perangkat ini dengan data pribadi kosong."
+      :(u.utama?"Admin utama selalu akses penuh: jabatan, status, dan hak akses tidak bisa diubah."
+        :"Ubah nama, jabatan, hak akses, dan status akun. ID tidak bisa diganti."))+
   '<form id="formPengguna"><div class="form-grid">'+
     fld("ID pengguna *",'<input type="text" name="username" required autocapitalize="none" '+(isNew?"":"disabled")+' value="'+esc(u.username)+'" placeholder="mis. agronomis1">')+
     fld("Nama *",'<input type="text" name="nama" required value="'+esc(u.nama)+'" placeholder="Nama pengguna">')+
-    fld("Jabatan",'<select name="jabatan"'+(u.utama?" disabled":"")+'>'+JABATAN_OPTS.map(function(j){
+    fld("Jabatan",'<select name="jabatan"'+(kunciHak?" disabled":"")+'>'+JABATAN_OPTS.map(function(j){
       return '<option'+(j===u.jabatan?" selected":"")+'>'+j+'</option>';}).join("")+'</select>')+
+    fld("Hak akses",'<select name="akses"'+(kunciHak?" disabled":"")+'>'+
+      '<option value="edit"'+(aksesPengguna(u)==="edit"?" selected":"")+'>Edit — tambah/ubah data sendiri</option>'+
+      '<option value="lihat"'+(aksesPengguna(u)==="lihat"?" selected":"")+'>Lihat saja — lihat, filter, ekspor</option></select>')+
     (isNew?fld("Password awal *",'<input type="password" name="password" required autocomplete="new-password" placeholder="Minimal 3 karakter">')
-      :fld("Status akun",'<select name="aktif"'+(u.utama?" disabled":"")+'><option value="1"'+(u.aktif?" selected":"")+'>Aktif</option><option value="0"'+(!u.aktif?" selected":"")+'>Nonaktif</option></select>'))+
+      :fld("Status akun",'<select name="aktif"'+(kunciHak?" disabled":"")+'><option value="1"'+(u.aktif?" selected":"")+'>Aktif</option><option value="0"'+(!u.aktif?" selected":"")+'>Nonaktif</option></select>'))+
+    '<p class="small muted" style="line-height:1.65">Hapus data dan reset data tetap hanya admin, termasuk untuk hak Edit. Data tiap akun pribadi dan terpisah; akun baru mulai kosong.</p>'+
   '</div><div class="row"><button class="btn btn-primary" type="submit">💾 '+(isNew?"Tambah ID":"Simpan")+'</button>'+
   '<button class="btn" data-action="tutup-sheet" type="button">Batal</button></div></form>');
   bindActions(document.getElementById("sheet"));
   document.getElementById("formPengguna").addEventListener("submit",function(e){
     e.preventDefault();
+    if(!wajibAdmin("mengelola pengguna")) return;
     var fd=new FormData(this);
     var nama=String(fd.get("nama")||"").trim();
     if(!nama){ toast("⚠️ Nama wajib diisi."); return; }
@@ -1788,23 +1905,41 @@ function formPengguna(u){
       if(userByUsername(username)){ toast("⚠️ ID @"+username+" sudah dipakai."); return; }
       if(password.length<3){ toast("⚠️ Password minimal 3 karakter."); return; }
       var jabatanBaru=String(fd.get("jabatan")||"Agronomis");
-      var baru={username:username,nama:nama,jabatan:jabatanBaru,aktif:true};
+      var aksesBaru=String(fd.get("akses")||"edit")==="lihat"?"lihat":"edit";
+      var baru={username:username,nama:nama,jabatan:jabatanBaru,aktif:true,akses:aksesBaru};
       authStore.users.push(baru);
       simpanPassword(baru,password).then(function(){
-        addLog("Pengguna","Pengguna ditambah","ID @"+username+" ("+nama+", "+jabatanBaru+") ditambah admin.");
+        addLog("Pengguna","Pengguna ditambah","ID @"+username+" ("+nama+", "+jabatanBaru+", hak "+labelAkses(baru)+") ditambah admin.");
         toast("✅ ID @"+username+" ditambah, siap login."); closeSheet(); render();
       });
     }else{
+      if(u.utama&&!(currentUser()&&currentUser().utama)){
+        toast("🔒 Admin utama hanya bisa diedit oleh admin utama sendiri."); return;
+      }
+      var aksesLama=aksesPengguna(u);
       u.nama=nama;
-      if(!u.utama){ u.jabatan=String(fd.get("jabatan")||u.jabatan); u.aktif=String(fd.get("aktif"))==="1"; }
+      if(u.utama){ u.jabatan="Admin"; u.aktif=true; u.akses="edit"; }
+      else if(!me){
+        u.jabatan=String(fd.get("jabatan")||u.jabatan);
+        u.aktif=String(fd.get("aktif"))==="1";
+        u.akses=String(fd.get("akses")||"edit")==="lihat"?"lihat":"edit";
+      }
+      /* Akun sendiri (selain admin utama): jabatan, status, dan hak
+         tidak berubah dari form ini — tidak bisa naik/turun sendiri. */
       saveAuth();
-      addLog("Pengguna","Pengguna diedit","ID @"+u.username+" menjadi "+u.nama+" ("+u.jabatan+", "+(u.aktif?"aktif":"nonaktif")+").");
+      addLog("Pengguna","Pengguna diedit","ID @"+u.username+" menjadi "+u.nama+" ("+u.jabatan+", hak "+labelAkses(u)+", "+(u.aktif?"aktif":"nonaktif")+").");
+      if(aksesLama!==aksesPengguna(u)){
+        addLog("Pengguna","Hak akses diubah","Hak akses ID @"+u.username+" diubah admin dari "+(aksesLama==="lihat"?"Lihat saja":"Edit")+" menjadi "+labelAkses(u)+".");
+      }
       toast("✅ Pengguna @"+u.username+" disimpan."); closeSheet(); render();
     }
   });
 }
 function formResetPassword(u){
-  if(!isAdmin()||!u) return;
+  if(!wajibAdmin("mereset password pengguna")||!u) return;
+  if(u.utama&&!(currentUser()&&currentUser().utama)){
+    toast("🔒 Password admin utama hanya bisa direset oleh admin utama sendiri."); return;
+  }
   openSheet(sheetHead("🔑 Reset Password",
     "Password baru untuk @"+esc(u.username)+" ("+esc(u.nama)+"). Password lama tidak ditampilkan dan tidak dicatat di log.")+
   '<form id="formResetPw"><div class="form-grid">'+
@@ -1815,6 +1950,10 @@ function formResetPassword(u){
   bindActions(document.getElementById("sheet"));
   document.getElementById("formResetPw").addEventListener("submit",function(e){
     e.preventDefault();
+    if(!wajibAdmin("mereset password pengguna")) return;
+    if(u.utama&&!(currentUser()&&currentUser().utama)){
+      toast("🔒 Password admin utama hanya bisa direset oleh admin utama sendiri."); return;
+    }
     var fd=new FormData(this), baru=String(fd.get("baru")||""), ulang=String(fd.get("ulang")||"");
     if(baru.length<3){ toast("⚠️ Password minimal 3 karakter."); return; }
     if(baru!==ulang){ toast("⚠️ Ulangi password baru tidak sama."); return; }
@@ -1849,7 +1988,7 @@ function viewLogAktivitas(){
     fld("Cari log",'<input type="text" id="logSearchInp" value="'+esc(logSearch)+'" placeholder="Cari aksi, nama…">')+
     '</div><div class="row">'+
     '<button class="btn btn-primary" data-action="log-ekspor" type="button">⬇️ Ekspor Log (.txt)</button>'+
-    '<button class="btn btn-danger" data-action="log-hapus" type="button">🗑️ Hapus Log</button>'+
+    (bisaKelola()?'<button class="btn btn-danger" data-action="log-hapus" type="button">🗑️ Hapus Log</button>':"")+
     '<span class="small muted">Menampilkan '+list.length+' dari '+logStore.length+' catatan</span></div></div>';
   if(!list.length){
     html+=emptyState("🧾","Belum ada log yang tampil",
@@ -1922,29 +2061,34 @@ function handleAction(b){
   else if(act==="salin-aktivitas") bukaFormAktivitas(tglAktif,null,id);
   else if(act==="batal-form"){ var t=formCtx?formCtx.tgl:tglAktif; formCtx=null; tglAktif=t; go("hariIni"); }
   else if(act==="hapus-foto"){
+    if(!wajibAdmin("menghapus foto")) return;
     if(formCtx){ formCtx.foto=null; document.getElementById("fotoArea").innerHTML=fotoAreaHTML();
       bindActions(document.getElementById("fotoArea")); }
   }
   else if(act==="hapus-aktivitas"){
+    if(!wajibAdmin("menghapus aktivitas")) return;
     var d=getDay(tglAktif);
     var a=d?d.aktivitas.filter(function(x){return x.id===id;})[0]:null;
     if(!a) return;
     confirmSheet("Hapus aktivitas ini?",
       '"'+esc(a.nama)+'" ('+esc(fmtJam(a))+') pada '+esc(fmtTglSingkat(tglAktif))+' akan dihapus permanen dari perangkat ini.',
       "Ya, Hapus",function(){
+        if(!wajibAdmin("menghapus aktivitas")) return;
         d.aktivitas=d.aktivitas.filter(function(x){return x.id!==id;});
         save();
         addLog("Data","Aktivitas dihapus",fmtTglSingkat(tglAktif)+" · "+a.nama);
         toast("🗑️ Aktivitas dihapus."); render();
       });
   }
-  else if(act==="selesaikan-hari") go("selesaikanHari");
+  else if(act==="selesaikan-hari"){ if(wajibEdit("menyelesaikan hari")) go("selesaikanHari"); }
   else if(act==="buka-kunci"){
+    if(!wajibEdit("membuka kunci hari")) return;
     var dh=getDay(tglAktif); if(!dh) return;
     confirmSheet("Buka kunci hari ini?",
       esc(fmtTgl(tglAktif))+" akan dibuka lagi sehingga aktivitas bisa ditambah, diubah, dan dihapus.",
       "Ya, Buka Kunci",function(){
-        dh.terkunci=false; dh.ditutupPada=""; save();
+        if(!wajibEdit("membuka kunci hari")) return;
+        dh.terkunci=false; dh.ditutupPada=""; if(!save()) return;
         addLog("Data","Hari dibuka kuncinya",fmtTgl(tglAktif)+" dibuka kembali untuk diubah.");
         toast("🔓 Hari dibuka, silakan diubah."); render();
       });
@@ -1955,6 +2099,7 @@ function handleAction(b){
   }
   else if(act==="kal-klik"){ tglAktif=b.getAttribute("data-tgl"); go("hariIni"); }
   else if(act==="tindak-selesai"){
+    if(!wajibEdit("menandai tindak lanjut selesai")) return;
     var tglAsal=b.getAttribute("data-tgl");
     var dAsal=getDay(tglAsal);
     var asal=dAsal?dAsal.aktivitas.filter(function(x){return x.id===id;})[0]:null;
@@ -1967,6 +2112,7 @@ function handleAction(b){
     confirmSheet("Tandai tindak lanjut selesai?",
       '"'+esc(asal.tindakLanjut)+'" akan ditandai tuntas dan tercatat sebagai aktivitas Komunikasi &amp; Follow-up baru hari ini ('+esc(fmtTglSingkat(hariIni))+').',
       "Ya, Tandai Selesai",function(){
+        if(!wajibEdit("menandai tindak lanjut selesai")) return;
         asal.tindakSelesai=true; asal.tindakSelesaiTgl=hariIni; asal.diubahPada=new Date().toISOString();
         var acts=aktivitasHari(hariIni);
         var mulai=acts.length?(acts[acts.length-1].selesai||acts[acts.length-1].mulai):nowTime();
@@ -2025,12 +2171,13 @@ function handleAction(b){
   else if(act==="backup-download"){
     paketBackup().then(function(paket){
       downloadBlob(new Blob([JSON.stringify(paket,null,2)],{type:"application/json;charset=utf-8"}),
-        "backup-daily-activities-"+todayISO()+".json");
-      addLog("Backup","Backup diunduh",ringkasanData(state)+" · checksum "+paket.checksum.slice(0,12)+"…");
+        "backup-daily-activities-"+(stateUsername||"akun")+"-"+todayISO()+".json");
+      addLog("Backup","Backup diunduh","Data @"+(stateUsername||"-")+": "+ringkasanData(state)+" · checksum "+paket.checksum.slice(0,12)+"…");
       toast("⬇️ Backup diunduh ("+ringkasanData(state)+").");
     });
   }
   else if(act==="snapshot-buat"){
+    if(!wajibEdit("membuat snapshot")) return;
     paketBackup().then(function(paket){
       var snaps=loadSnapshots();
       snaps.unshift({id:uid(),label:"Snapshot "+fmtTglSingkat(todayISO())+" "+nowTime().replace(":", "."),
@@ -2043,12 +2190,15 @@ function handleAction(b){
     });
   }
   else if(act==="snapshot-preview"){
+    if(!wajibEdit("memulihkan snapshot")) return;
     var snap=loadSnapshots().filter(function(s){return s.id===id;})[0];
     if(snap) previewRestore(snap.paket,snap.label);
   }
   else if(act==="snapshot-hapus"){
-    confirmSheet("Hapus snapshot ini?","Snapshot lokal akan dihapus dari perangkat. Data yang sedang aktif tidak berubah.",
+    if(!wajibAdmin("menghapus snapshot")) return;
+    confirmSheet("Hapus snapshot ini?","Snapshot lokal akun @"+esc(stateUsername||"")+" akan dihapus dari perangkat. Data yang sedang aktif tidak berubah.",
       "Ya, Hapus",function(){
+        if(!wajibAdmin("menghapus snapshot")) return;
         saveSnapshots(loadSnapshots().filter(function(s){return s.id!==id;}));
         addLog("Backup","Snapshot dihapus","Satu snapshot lokal dihapus.");
         toast("🗑️ Snapshot dihapus."); render();
@@ -2056,37 +2206,69 @@ function handleAction(b){
   }
   else if(act==="cek-update") cekUpdate();
   else if(act==="reset-data"){
-    confirmSheet("Reset kosongkan semua data?",
-      "Semua hari, aktivitas, foto, kesimpulan, kategori manual, checklist, dan snapshot lokal akan dihapus kembali ke nol. "+
-      "Akun login, sesi, dan log aktivitas tidak ikut terhapus. Tindakan ini tidak bisa dibatalkan.",
-      "Ya, Reset Semua Data",function(){
-        state=stateKosong(); save();
-        try{ localStorage.removeItem(LS_SNAP); }catch(e){}
+    if(!wajibAdmin("mereset data")) return;
+    confirmSheet("Reset data akun @"+esc(stateUsername||"")+"?",
+      "Semua hari, aktivitas, foto, kesimpulan, kategori manual, checklist, dan snapshot lokal milik akun aktif @"+esc(stateUsername||"")+" akan dihapus kembali ke nol. "+
+      "Data akun lain, akun login, sesi, dan log aktivitas tidak ikut terhapus. Tindakan ini tidak bisa dibatalkan.",
+      "Ya, Reset Data @"+esc(stateUsername||""),function(){
+        if(!wajibAdmin("mereset data")) return;
+        state=stateKosong(); if(!save()) return;
+        try{ localStorage.removeItem(kunciSnapUntuk(stateUsername)); }catch(e){}
         tglAktif=todayISO(); laporanTgl=todayISO(); cariKata=""; filterKategori="Semua";
-        addLog("Sistem","Data direset kosong","Semua data kegiatan dikosongkan; akun, sesi, dan log tetap.");
-        toast("🗑️ Data kosong. Siap diisi dari nol.");
+        addLog("Sistem","Data direset kosong","Data akun @"+(stateUsername||"-")+" dikosongkan admin; data akun lain, akun, sesi, dan log tetap.");
+        toast("🗑️ Data @"+(stateUsername||"")+" kosong. Siap diisi dari nol.");
         go("hariIni");
+      });
+  }
+  else if(act==="reset-data-pengguna"){
+    if(!wajibAdmin("mereset data pengguna lain")) return;
+    var uReset=userByUsername(id);
+    if(!uReset||uReset.utama||(currentUser()&&currentUser().username===uReset.username)){
+      toast("🔒 Data admin utama/akun sendiri tidak direset dari sini."); return;
+    }
+    confirmSheet("Reset data @"+esc(uReset.username)+"?",
+      "Seluruh data pribadi dan snapshot lokal milik @"+esc(uReset.username)+" ("+esc(uReset.nama)+") akan dihapus kembali ke nol. "+
+      "Akun @"+esc(uReset.username)+" tetap bisa login dengan data kosong; data akun lain tidak berubah. Tindakan ini tidak bisa dibatalkan.",
+      "Ya, Reset Data @"+esc(uReset.username),function(){
+        if(!wajibAdmin("mereset data pengguna lain")) return;
+        try{
+          localStorage.removeItem(kunciDataUntuk(uReset.username));
+          localStorage.removeItem(kunciSnapUntuk(uReset.username));
+        }catch(e){}
+        addLog("Pengguna","Data pengguna direset admin","Data dan snapshot ID @"+uReset.username+" ("+uReset.nama+") direset kosong oleh admin @"+(currentUser()?currentUser().username:"-")+".");
+        toast("🗑️ Data @"+uReset.username+" direset kosong."); render();
       });
   }
   else if(act==="tambah-pengguna") formPengguna(null);
   else if(act==="edit-pengguna") formPengguna(userByUsername(id));
   else if(act==="reset-password") formResetPassword(userByUsername(id));
   else if(act==="hapus-pengguna"){
-    var u=userByUsername(id); if(!u||u.utama) return;
+    if(!wajibAdmin("menghapus pengguna")) return;
+    var u=userByUsername(id);
+    if(!u||u.utama||(currentUser()&&currentUser().username===u.username)){
+      toast("🔒 Admin utama dan akun sendiri tidak bisa dihapus."); return;
+    }
     confirmSheet("Hapus pengguna ini?",
-      "ID @"+esc(u.username)+" ("+esc(u.nama)+") akan dihapus dari perangkat ini dan tidak bisa login lagi.",
+      "ID @"+esc(u.username)+" ("+esc(u.nama)+") beserta data pribadi dan snapshot lokalnya akan dihapus dari perangkat ini dan tidak bisa login lagi. Data akun lain tidak berubah.",
       "Ya, Hapus",function(){
+        if(!wajibAdmin("menghapus pengguna")) return;
         authStore.users=authStore.users.filter(function(x){return x.username!==u.username;});
         saveAuth();
-        addLog("Pengguna","Pengguna dihapus","ID @"+u.username+" ("+u.nama+") dihapus admin.");
+        try{
+          localStorage.removeItem(kunciDataUntuk(u.username));
+          localStorage.removeItem(kunciSnapUntuk(u.username));
+        }catch(e){}
+        addLog("Pengguna","Pengguna dihapus","ID @"+u.username+" ("+u.nama+") beserta data pribadinya dihapus admin.");
         toast("🗑️ Pengguna @"+u.username+" dihapus."); render();
       });
   }
   else if(act==="log-ekspor") exportLog();
   else if(act==="log-hapus"){
+    if(!wajibAdmin("menghapus log")) return;
     confirmSheet("Hapus semua log?",
       logStore.length+" catatan log aktivitas akan dihapus dari perangkat ini.",
       "Ya, Hapus Log",function(){
+        if(!wajibAdmin("menghapus log")) return;
         logStore=[]; saveLog();
         addLog("Sistem","Log aktivitas dihapus","Log lama dikosongkan oleh "+(currentUser()?currentUser().nama:"-")+".");
         toast("🗑️ Log dikosongkan."); render();
@@ -2124,9 +2306,11 @@ function bindView(){
         authStore.lastLogin[u.username]=new Date().toISOString();
         authStore.session={username:u.username,loginAt:new Date().toISOString()};
         saveAuth();
-        addLog("Login","Login berhasil",u.nama+" masuk dari "+perangkatRingkas()+".",{user:u});
+        muatStateUntuk(u.username);
+        formCtx=null; cariKata=""; filterKategori="Semua";
+        addLog("Login","Login berhasil",u.nama+" masuk dari "+perangkatRingkas()+" (hak "+labelAkses(u)+", data pribadi @"+u.username+").",{user:u});
         tglAktif=todayISO(); laporanTgl=todayISO();
-        toast("👋 Selamat datang, "+u.nama+".");
+        toast("👋 Selamat datang, "+u.nama+" ("+labelAkses(u)+").");
         go("hariIni");
       });
     });
@@ -2160,10 +2344,12 @@ function bindView(){
       });
       Array.prototype.forEach.call(formAkt.querySelectorAll("[data-hapus-kategori]"),function(c){
         c.addEventListener("click",function(){
+          if(!wajibAdmin("menghapus kategori manual")) return;
           var namaKat=c.getAttribute("data-hapus-kategori");
           confirmSheet("Hapus kategori dari pilihan?",
             'Kategori "'+esc(namaKat)+'" akan dihapus dari daftar pilihan. Aktivitas yang sudah memakainya tidak ikut terhapus dan tetap menampilkan kategori itu.',
             "Ya, Hapus dari Pilihan",function(){
+              if(!wajibAdmin("menghapus kategori manual")) return;
               state.kategoriCustom=(state.kategoriCustom||[]).filter(function(k){
                 return k.toLowerCase()!==namaKat.toLowerCase();
               });
@@ -2191,6 +2377,7 @@ function bindView(){
     });
     var btnSimpanKat=document.getElementById("btnSimpanKategori");
     if(btnSimpanKat) btnSimpanKat.addEventListener("click",function(){
+      if(!wajibEdit("menambah kategori manual")) return;
       var inp=document.getElementById("kategoriBaruInp");
       var namaKat=String(inp.value||"").trim().replace(/\s+/g," ");
       var err=document.getElementById("formErr");
@@ -2222,6 +2409,7 @@ function bindView(){
     });
     var fotoInput=document.getElementById("fotoInput");
     if(fotoInput) fotoInput.addEventListener("change",function(){
+      if(!wajibEdit("mengubah foto aktivitas")){ fotoInput.value=""; return; }
       var file=fotoInput.files&&fotoInput.files[0];
       if(!file) return;
       prosesFoto(file).then(function(dataUrl){
@@ -2237,6 +2425,7 @@ function bindView(){
   var formSelesai=document.getElementById("formSelesaikan");
   if(formSelesai) formSelesai.addEventListener("submit",function(e){
     e.preventDefault();
+    if(!wajibEdit("menyelesaikan hari")) return;
     var fd=new FormData(formSelesai);
     var d=ensureDay(tglAktif);
     d.kesimpulan=String(fd.get("kesimpulan")||"").trim();
@@ -2277,6 +2466,7 @@ function bindView(){
   });
   var restoreFile=document.getElementById("restoreFile");
   if(restoreFile) restoreFile.addEventListener("change",function(){
+    if(!wajibEdit("mengimpor/memulihkan backup")){ restoreFile.value=""; return; }
     var file=restoreFile.files&&restoreFile.files[0];
     if(!file) return;
     var reader=new FileReader();
@@ -2297,9 +2487,12 @@ function bindView(){
   });
   Array.prototype.forEach.call(document.querySelectorAll("[data-checklist]"),function(sel){
     sel.addEventListener("change",function(){
-      state.checklist[sel.getAttribute("data-checklist")]=sel.value;
-      save();
-      toast("✅ Checklist disimpan: "+sel.value+".");
+      var kunciCheck=sel.getAttribute("data-checklist");
+      if(!wajibEdit("mengubah checklist")){
+        sel.value=state.checklist[kunciCheck]||"Belum diuji"; return;
+      }
+      state.checklist[kunciCheck]=sel.value;
+      if(save()) toast("✅ Checklist disimpan: "+sel.value+".");
     });
   });
   var formGanti=document.getElementById("formGantiPassword");
