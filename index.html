@@ -92,7 +92,7 @@ body.logged-out main{padding-bottom:40px}
 .tl-item h4{font-size:15px;margin:2px 0 3px;line-height:1.35}
 .tl-item .meta{font-size:12.5px;color:var(--muted);line-height:1.55}
 .tl-item .hasil{font-size:13px;line-height:1.55;margin-top:5px}
-.tl-item img.foto{width:100%;max-height:240px;object-fit:cover;border-radius:11px;margin-top:9px;display:block}
+.tl-item img.foto{width:168px;max-width:100%;height:126px;object-fit:cover;border-radius:11px;margin-top:9px;display:block;cursor:zoom-in}
 .actions{display:flex;gap:7px;flex-wrap:wrap;margin-top:10px}
 .cepat-head{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;margin-bottom:12px}
 .cepat-head b{font-size:16px;color:var(--green)}
@@ -199,7 +199,7 @@ body.logged-out nav.bottom{display:none}
 .log-item:last-child{border-bottom:0}
 .log-item h4{font-size:14px}
 .log-item .meta{font-size:12px;color:var(--muted);line-height:1.55;margin-top:3px}
-.foto-preview{width:100%;max-height:260px;object-fit:cover;border-radius:12px;display:block;margin-bottom:9px}
+.foto-preview{width:220px;max-width:100%;height:150px;object-fit:cover;border-radius:12px;display:block;margin-bottom:9px;cursor:zoom-in}
 textarea.wa-text{width:100%;border:1px solid var(--line);border-radius:11px;padding:11px;font-size:13.5px;line-height:1.6;min-height:150px;background:#fbfdfb}
 .lock-banner{background:var(--amber-soft);border:1px solid #ecd9a0;color:#6d4e00;border-radius:13px;padding:12px 14px;font-size:13.5px;line-height:1.6;margin-bottom:14px}
 #printArea{display:none}
@@ -277,7 +277,7 @@ aside.side{display:none}
   .ic-blue{background:#dbeafe;color:#1d4ed8}
   .ic-amber{background:#fef9c3;color:#854d0e}
   .tl-item{padding:15px 18px}
-  .tl-item img.foto{max-height:340px}
+  .tl-item img.foto{width:200px;height:150px}
   .cal button.day{min-height:62px;font-size:15px}
   .item{padding:15px 17px}
   #sheet{max-width:720px}
@@ -290,7 +290,7 @@ aside.side{display:none}
 <aside class="side" aria-label="Menu utama">
   <div class="side-brand">
     <span class="side-logo" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.5 2.5L16 9.5"/></svg></span>
-    <span><b>Daily Activities</b><small>Pelaporan harian kegiatan kantor</small><span class="side-ver" id="sideVer">v1.5.2</span></span>
+    <span><b>Daily Activities</b><small>Pelaporan harian kegiatan kantor</small><span class="side-ver" id="sideVer">v1.5.3</span></span>
   </div>
   <nav id="sideNav" aria-label="Menu utama laptop"></nav>
   <div class="side-foot">Data tersimpan lokal di perangkat ini.</div>
@@ -302,7 +302,7 @@ aside.side{display:none}
       <h1>Daily Activities</h1>
       <div class="sub">Pelaporan harian kegiatan kantor</div>
     </div>
-    <span class="ver-badge" id="verBadge">v1.5.2</span>
+    <span class="ver-badge" id="verBadge">v1.5.3</span>
     <div class="top-actions">
       <span class="autosave"><span class="dot"></span><span id="autosaveTxt">Data lokal</span></span>
       <span id="userBar"></span>
@@ -316,7 +316,7 @@ aside.side{display:none}
 <div id="printArea"></div>
 <script>
 "use strict";
-/* ================= Daily Activities v1.5.2 =================
+/* ================= Daily Activities v1.5.3 =================
    Sistem pelaporan harian standalone (terpisah dari Daily Report
    yang untuk perjalanan). Tanpa menu Persiapan. 1 hari = 1 laporan,
    isinya timeline aktivitas. Login lokal campuran + Info Login +
@@ -330,7 +330,7 @@ aside.side{display:none}
    log sama sekali, pencatatan log tetap jalan. Real kosong: pertama dibuka tanpa data contoh sama
    sekali. Semua data lokal di perangkat (localStorage), offline
    penuh tanpa CDN/font eksternal. */
-var APP_VERSION = "1.5.2";
+var APP_VERSION = "1.5.3";
 var LS_KEY = "daily-activities-v1";
 var LS_SNAP = "daily-activities-snapshots-v1";
 /* Pola kunci data per akun. Admin = kunci lama persis (data lama
@@ -1200,7 +1200,7 @@ function lampiranHariHTML(tgl,d){
     var urlLamp=d.lampiranUrl||d.lampiranData;
     var gambarLamp=(d.lampiranTipe&&d.lampiranTipe.indexOf("image/")===0)||lampiranGambar(d.lampiranData);
     html+=gambarLamp
-      ? '<img class="foto-preview" src="'+urlLamp+'" alt="Lampiran hari ini">'
+      ? '<a href="'+urlLamp+'" target="_blank" rel="noopener" title="Tekan untuk lihat foto penuh"><img class="foto-preview" src="'+urlLamp+'" alt="Lampiran hari ini"></a>'
       : '<p class="small" style="margin-bottom:10px">📎 <a href="'+urlLamp+'" download="'+esc(d.lampiranNama||"lampiran")+'">'+esc(d.lampiranNama||"Lampiran")+'</a></p>';
     if(bisaUbah) html+='<div class="row" style="margin-bottom:10px"><button class="btn btn-sm btn-danger" data-action="hapus-lampiran-hari" type="button">🗑️ Hapus Lampiran</button></div>';
   }else{
@@ -1234,7 +1234,7 @@ function kartuAktivitas(tgl,a,terkunci){
   }
   if(a.foto&&a.kategori!=="Istirahat"){
     html+=lampiranGambar(a.foto)
-      ? '<img class="foto" src="'+a.foto+'" alt="Lampiran '+esc(a.nama)+'">'
+      ? '<a href="'+a.foto+'" target="_blank" rel="noopener" title="Tekan untuk lihat foto penuh"><img class="foto" src="'+a.foto+'" alt="Lampiran '+esc(a.nama)+'"></a>'
       : '<p class="hasil">📎 <a href="'+a.foto+'" download="'+esc(a.lampiranNama||"lampiran")+'">'+esc(a.lampiranNama||"Lampiran")+'</a></p>';
   }
   if(!terkunci&&bisaEdit()){
