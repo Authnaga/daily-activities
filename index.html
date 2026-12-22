@@ -127,6 +127,14 @@ hr.sep{border:0;border-top:1px solid var(--line);margin:16px 0}
 .item{border:1px solid var(--line);border-radius:14px;padding:12px 13px;margin-bottom:10px;background:#fff}
 .item h4{font-size:14.5px;line-height:1.35}
 .item .meta{font-size:12.5px;color:var(--muted);line-height:1.55;margin-top:2px}
+.gabung-ringkas{display:flex;flex-wrap:wrap;gap:7px;margin:10px 0}
+.gabung-chip{border:1px solid var(--line);border-radius:999px;padding:5px 11px;font-size:12.5px;font-weight:700;background:var(--green-soft);color:var(--green)}
+.gabung-chip.warn{background:var(--amber-soft);color:var(--amber)}
+.gabung-chip.del{background:var(--red-soft);color:var(--red)}
+.gabung-list{max-height:300px;overflow:auto;border:1px solid var(--line);border-radius:14px;padding:6px 12px;margin:10px 0}
+.gabung-item{padding:8px 0;border-bottom:1px solid var(--line);font-size:13.5px;line-height:1.5;overflow-wrap:anywhere}
+.gabung-item:last-child{border-bottom:none}
+.gabung-item .meta{font-size:12.5px;color:var(--muted)}
 .cal-head{display:flex;align-items:center;gap:8px;margin-bottom:10px}
 .cal-head b{flex:1;text-align:center;font-size:16px;color:var(--green)}
 .cal{display:grid;grid-template-columns:repeat(7,1fr);gap:5px;text-align:center}
@@ -273,7 +281,7 @@ aside.side{display:none}
 <aside class="side" aria-label="Menu utama">
   <div class="side-brand">
     <span class="side-logo" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.5 2.5L16 9.5"/></svg></span>
-    <span><b>Daily Activities</b><small>Pelaporan harian kegiatan kantor</small><span class="side-ver" id="sideVer">v1.5.0</span></span>
+    <span><b>Daily Activities</b><small>Pelaporan harian kegiatan kantor</small><span class="side-ver" id="sideVer">v1.5.1</span></span>
   </div>
   <nav id="sideNav" aria-label="Menu utama laptop"></nav>
   <div class="side-foot">Data tersimpan lokal di perangkat ini.</div>
@@ -285,7 +293,7 @@ aside.side{display:none}
       <h1>Daily Activities</h1>
       <div class="sub">Pelaporan harian kegiatan kantor</div>
     </div>
-    <span class="ver-badge" id="verBadge">v1.5.0</span>
+    <span class="ver-badge" id="verBadge">v1.5.1</span>
     <div class="top-actions">
       <span class="autosave"><span class="dot"></span><span id="autosaveTxt">Data lokal</span></span>
       <span id="userBar"></span>
@@ -299,7 +307,7 @@ aside.side{display:none}
 <div id="printArea"></div>
 <script>
 "use strict";
-/* ================= Daily Activities v1.5.0 =================
+/* ================= Daily Activities v1.5.1 =================
    Sistem pelaporan harian standalone (terpisah dari Daily Report
    yang untuk perjalanan). Tanpa menu Persiapan. 1 hari = 1 laporan,
    isinya timeline aktivitas. Login lokal campuran + Info Login +
@@ -313,7 +321,7 @@ aside.side{display:none}
    log sama sekali, pencatatan log tetap jalan. Real kosong: pertama dibuka tanpa data contoh sama
    sekali. Semua data lokal di perangkat (localStorage), offline
    penuh tanpa CDN/font eksternal. */
-var APP_VERSION = "1.5.0";
+var APP_VERSION = "1.5.1";
 var LS_KEY = "daily-activities-v1";
 var LS_SNAP = "daily-activities-snapshots-v1";
 /* Pola kunci data per akun. Admin = kunci lama persis (data lama
@@ -359,7 +367,7 @@ var CHECKLIST_DEF = [
   ["wa","Ringkasan WhatsApp","Salin ringkasan lalu tempel di WhatsApp."],
   ["excel","Excel / CSV","Unduh Excel dan CSV, buka hasilnya."],
   ["zip","ZIP foto","Unduh ZIP foto dan buka isinya."],
-  ["backup","Backup & restore","Buat backup, lalu pulihkan dari file/snapshot dengan pratinjau."],
+  ["backup","Backup & Terima Update","Buat backup, lalu terima update dari file/snapshot: cek pratinjau gabung (baru/diperbarui/tetap/dihapus), lalu Gabungkan Data."],
   ["pwa","Install PWA / layar utama","Tambahkan ke layar utama dari menu browser."],
   ["offline","Mode offline","Matikan internet, aplikasi dan data tetap bisa dibuka."],
   ["update","Cek update","Tekan Cek Update saat online, versi terbaca benar."],
@@ -392,12 +400,19 @@ function str(v){ return typeof v==="string"?v:""; }
    state.days: { "YYYY-MM-DD": {date, terkunci, kesimpulan,
    ditutupPada, aktivitas:[...] } } */
 function stateKosong(){
-  return { version:APP_VERSION, days:{}, checklist:{}, kategoriCustom:[], lastUpdateCheck:"" };
+  return { version:APP_VERSION, days:{}, checklist:{}, kategoriCustom:[], lastUpdateCheck:"", terhapus:[] };
 }
-function normalizeAktivitas(a){
+function waktuMs(v){ var t=Date.parse(v||""); return isNaN(t)?null:t; }
+function waktuTerbaru(a,b){
+  var ma=waktuMs(a), mb=waktuMs(b);
+  if(ma===null) return str(b); if(mb===null) return str(a);
+  return ma>=mb?a:b;
+}
+function normalizeAktivitas(a,tgl,idx){
   if(!a||typeof a!=="object") return null;
+  var diubah=waktuTerbaru(str(a.diubahPada),str(a.updatedAt));
   return {
-    id: str(a.id)||uid(),
+    id: str(a.id)||("lama-"+fnv([tgl||"",idx||0,a.mulai||"",a.selesai||"",a.kategori||"",a.nama||"",a.hasil||""].join("|"))),
     mulai: /^\d{2}:\d{2}$/.test(a.mulai||"")?a.mulai:"08:00",
     titikWaktu: !!a.titikWaktu || !/^\d{2}:\d{2}$/.test(a.selesai||""),
     selesai: (!a.titikWaktu&&/^\d{2}:\d{2}$/.test(a.selesai||""))?a.selesai:"",
@@ -409,7 +424,7 @@ function normalizeAktivitas(a){
     tindakSelesaiTgl: validISODate(a.tindakSelesaiTgl)?a.tindakSelesaiTgl:"",
     status: STATUS_AKT.indexOf(a.status)>=0?a.status:"Selesai",
     foto: safeLampiran(a.foto), lampiranNama: str(a.lampiranNama), lampiranTipe: str(a.lampiranTipe),
-    dibuatPada: str(a.dibuatPada), diubahPada: str(a.diubahPada)
+    dibuatPada: str(a.dibuatPada), diubahPada: diubah, updatedAt: diubah
   };
 }
 function normalizeState(s){
@@ -419,7 +434,14 @@ function normalizeState(s){
     Object.keys(s.days).forEach(function(tgl){
       if(!validISODate(tgl)) return;
       var d=s.days[tgl]||{};
-      var acts=(Array.isArray(d.aktivitas)?d.aktivitas:[]).map(normalizeAktivitas).filter(Boolean);
+      var acts=(Array.isArray(d.aktivitas)?d.aktivitas:[])
+        .map(function(a,i){ return normalizeAktivitas(a,tgl,i); }).filter(Boolean);
+      var perId={};
+      acts.forEach(function(a){
+        var lama=perId[a.id];
+        if(!lama||(waktuMs(a.diubahPada)||0)>=(waktuMs(lama.diubahPada)||0)) perId[a.id]=a;
+      });
+      acts=Object.keys(perId).map(function(id){ return perId[id]; });
       acts.forEach(function(a){
         var cepat=(a.kategori==="Kehadiran"&&(a.nama==="Absen Masuk"||a.nama==="Absen Pulang"))||
                   (a.kategori==="Istirahat"&&a.nama==="Istirahat");
@@ -428,9 +450,11 @@ function normalizeState(s){
       });
       out.days[tgl]={
         date:tgl, terkunci:!!d.terkunci, kesimpulan:str(d.kesimpulan),
-        ditutupPada:str(d.ditutupPada), aktivitas:acts,
+        ditutupPada:str(d.ditutupPada), diubahPada:str(d.diubahPada), aktivitas:acts,
         lampiranData:safeLampiran(d.lampiranData),
-        lampiranNama:str(d.lampiranNama), lampiranTipe:str(d.lampiranTipe)
+        lampiranNama:str(d.lampiranNama), lampiranTipe:str(d.lampiranTipe),
+        lampiranDiubahPada:str(d.lampiranDiubahPada),
+        lampiranTerhapusPada:str(d.lampiranTerhapusPada)
       };
     });
   }
@@ -444,7 +468,47 @@ function normalizeState(s){
     });
   }
   out.lastUpdateCheck=str(s.lastUpdateCheck);
+  /* Catatan hapus (tombstone): aktivitas yang dihapus tetap tercatat
+     supaya Terima Update gabung ikut menghapusnya di perangkat lain
+     dan tidak memunculkannya lagi dari backup lama. */
+  if(Array.isArray(s.terhapus)){
+    var perHapus={};
+    s.terhapus.forEach(function(t){
+      if(!t||typeof t!=="object"||!str(t.id)) return;
+      var item={id:str(t.id),tgl:validISODate(t.tgl)?t.tgl:"",nama:str(t.nama),
+        terhapusPada:str(t.terhapusPada)||str(t.deletedAt)};
+      var lama=perHapus[item.id];
+      if(!lama||(waktuMs(item.terhapusPada)||0)>=(waktuMs(lama.terhapusPada)||0)) perHapus[item.id]=item;
+    });
+    out.terhapus=Object.keys(perHapus).map(function(id){ return perHapus[id]; });
+  }
+  var hidup={};
+  Object.keys(out.days).forEach(function(tgl){
+    out.days[tgl].aktivitas.forEach(function(a){ hidup[a.id]=a; });
+  });
+  out.terhapus=out.terhapus.filter(function(t){
+    var a=hidup[t.id];
+    if(!a) return true;
+    var mt=waktuMs(t.terhapusPada), ma=waktuMs(a.diubahPada);
+    if(mt!==null&&(ma===null||mt>=ma)){
+      Object.keys(out.days).forEach(function(tgl){
+        out.days[tgl].aktivitas=out.days[tgl].aktivitas.filter(function(x){ return x.id!==t.id; });
+      });
+      delete hidup[t.id];
+      return true;
+    }
+    return false;
+  });
   return out;
+}
+function catatTerhapus(a,tgl){
+  if(!a||!a.id) return;
+  state.terhapus=(state.terhapus||[]).filter(function(t){ return t.id!==a.id; });
+  state.terhapus.push({id:a.id,tgl:tgl||"",nama:a.nama||"",terhapusPada:new Date().toISOString()});
+  if(state.terhapus.length>5000){
+    state.terhapus.sort(function(x,y){ return (waktuMs(y.terhapusPada)||0)-(waktuMs(x.terhapusPada)||0); });
+    state.terhapus=state.terhapus.slice(0,5000);
+  }
 }
 function loadState(username){
   var kunci=kunciDataUntuk(username);
@@ -495,13 +559,15 @@ function idbLampiran(op,kunci,nilai){
   });
 }
 function kunciLampiran(username,tgl){ return username+"|"+tgl; }
-function pasangLampiranKeHari(tgl,blob,nama,tipe){
+function pasangLampiranKeHari(tgl,blob,nama,tipe,diubahPada){
   var d=ensureDay(tgl);
   if(d.lampiranUrl) try{ URL.revokeObjectURL(d.lampiranUrl); }catch(e){}
   d.lampiranBlob=blob||null;
   d.lampiranUrl=blob?URL.createObjectURL(blob):"";
   d.lampiranNama=nama||""; d.lampiranTipe=tipe||"";
   d.lampiranData=null;
+  if(blob) d.lampiranDiubahPada=diubahPada||d.lampiranDiubahPada||"";
+  else d.lampiranDiubahPada="";
   return d;
 }
 function dataUrlKeBlob(dataUrl){
@@ -517,8 +583,9 @@ function blobKeDataUrl(blob){
     r.readAsDataURL(blob);
   });
 }
-function simpanLampiranKeIDB(username,tgl,blob,nama,tipe){
-  return idbLampiran("put",kunciLampiran(username,tgl),{blob:blob,nama:nama,tipe:tipe});
+function simpanLampiranKeIDB(username,tgl,blob,nama,tipe,diubahPada){
+  return idbLampiran("put",kunciLampiran(username,tgl),
+    {blob:blob,nama:nama,tipe:tipe,diubahPada:diubahPada||""});
 }
 function muatLampiranHari(username){
   /* Migrasi lampiran lama dari localStorage + muat dari gudang berkas. */
@@ -527,8 +594,8 @@ function muatLampiranHari(username){
     var d=state.days[tgl];
     if(d.lampiranData){
       var blob=dataUrlKeBlob(d.lampiranData);
-      migrasi.push(simpanLampiranKeIDB(username,tgl,blob,d.lampiranNama,d.lampiranTipe)
-        .then(function(){ pasangLampiranKeHari(tgl,blob,d.lampiranNama,d.lampiranTipe); })
+      migrasi.push(simpanLampiranKeIDB(username,tgl,blob,d.lampiranNama,d.lampiranTipe,d.lampiranDiubahPada)
+        .then(function(){ pasangLampiranKeHari(tgl,blob,d.lampiranNama,d.lampiranTipe,d.lampiranDiubahPada); })
         .catch(function(){}));
     }
   });
@@ -539,9 +606,19 @@ function muatLampiranHari(username){
     var milik=(kunci||[]).filter(function(k){ return String(k).indexOf(username+"|")===0; });
     return Promise.all(milik.map(function(k){
       return idbLampiran("get",k).then(function(v){
-        if(v&&v.blob&&stateUsername===username){
-          pasangLampiranKeHari(String(k).slice(username.length+1),v.blob,v.nama,v.tipe);
+        if(!v||!v.blob||stateUsername!==username) return;
+        var tgl=String(k).slice(username.length+1);
+        var dAda=state.days[tgl];
+        var mt=dAda?waktuMs(dAda.lampiranTerhapusPada):null;
+        var mv=waktuMs(v.diubahPada)||(dAda?waktuMs(dAda.lampiranDiubahPada):null);
+        if(mt!==null&&(mv===null||mt>=mv)){
+          /* Lampiran sudah dihapus (catatan hapus lebih baru):
+             bersihkan sisa berkas di gudang, jangan dimunculkan lagi. */
+          return idbLampiran("delete",k).catch(function(){});
         }
+        pasangLampiranKeHari(tgl,v.blob,v.nama,v.tipe,
+          v.diubahPada||(dAda?dAda.lampiranDiubahPada:""));
+        if(state.days[tgl]) state.days[tgl].lampiranTerhapusPada="";
       }).catch(function(){});
     }));
   }).then(function(){
@@ -569,6 +646,9 @@ function save(msg){
     return false;
   }
   try{
+    Object.keys(state.days||{}).forEach(function(tgl){
+      (state.days[tgl].aktivitas||[]).forEach(function(a){ a.updatedAt=a.diubahPada||""; });
+    });
     var salin=JSON.parse(JSON.stringify(state,function(k,v){
       return (k==="lampiranData"||k==="lampiranBlob"||k==="lampiranUrl")?undefined:v;
     }));
@@ -585,7 +665,7 @@ function save(msg){
 }
 function getDay(tgl){ return state.days[tgl]||null; }
 function ensureDay(tgl){
-  if(!state.days[tgl]) state.days[tgl]={date:tgl,terkunci:false,kesimpulan:"",ditutupPada:"",aktivitas:[],lampiranData:null,lampiranNama:"",lampiranTipe:""};
+  if(!state.days[tgl]) state.days[tgl]={date:tgl,terkunci:false,kesimpulan:"",ditutupPada:"",diubahPada:"",aktivitas:[],lampiranData:null,lampiranNama:"",lampiranTipe:"",lampiranDiubahPada:"",lampiranTerhapusPada:""};
   return state.days[tgl];
 }
 function statusHari(tgl){
@@ -992,7 +1072,7 @@ function catatCepatHTML(tgl,acts){
 function buatAktivitasCepat(jenis,jam,sekarang){
   var dasar={id:uid(),mulai:jam,selesai:"",titikWaktu:true,kategori:"Kehadiran",nama:"",
     lokasi:"",hasil:"",kendala:"",tindakLanjut:"",tindakTarget:"",tindakSelesai:false,
-    tindakSelesaiTgl:"",status:"Selesai",foto:null,lampiranNama:"",lampiranTipe:"",dibuatPada:sekarang,diubahPada:sekarang};
+    tindakSelesaiTgl:"",status:"Selesai",foto:null,lampiranNama:"",lampiranTipe:"",dibuatPada:sekarang,diubahPada:sekarang,updatedAt:sekarang};
   if(jenis==="masuk"){ dasar.nama="Absen Masuk"; }
   if(jenis==="pulang"){ dasar.nama="Absen Pulang"; }
   if(jenis==="istirahat"){ dasar.kategori="Istirahat"; dasar.nama="Istirahat"; dasar.titikWaktu=false;
@@ -1000,7 +1080,7 @@ function buatAktivitasCepat(jenis,jam,sekarang){
   return dasar;
 }
 function tutupIstirahat(a,jam,sekarang){
-  a.selesai=jam; a.titikWaktu=false; a.status="Selesai"; a.diubahPada=sekarang;
+  a.selesai=jam; a.titikWaktu=false; a.status="Selesai"; a.diubahPada=sekarang; a.updatedAt=sekarang;
   a.hasil="";
 }
 function catatCepat(jenis){
@@ -1330,7 +1410,7 @@ function simpanAktivitas(form){
     status:formCtx.istirahatCepat?(selesai?"Selesai":"Berlanjut"):formCtx.status,
     foto:formCtx.istirahatCepat?null:formCtx.foto,
     lampiranNama:formCtx.istirahatCepat?"":(formCtx.lampiranNama||""),
-    lampiranTipe:formCtx.istirahatCepat?"":(formCtx.lampiranTipe||""), diubahPada:sekarang
+    lampiranTipe:formCtx.istirahatCepat?"":(formCtx.lampiranTipe||""), diubahPada:sekarang, updatedAt:sekarang
   };
   if(formCtx.editId){
     var lama=d.aktivitas.filter(function(x){return x.id===formCtx.editId;})[0];
@@ -1343,7 +1423,7 @@ function simpanAktivitas(form){
     addLog("Data","Aktivitas diedit",fmtTglSingkat(formCtx.tgl)+" · "+nama+" ("+fmtJam(data)+")");
     toast("✅ Aktivitas disimpan.");
   }else{
-    data.id=uid(); data.tindakSelesai=false; data.tindakSelesaiTgl=""; data.dibuatPada=sekarang;
+    data.id=uid(); data.tindakSelesai=false; data.tindakSelesaiTgl=""; data.dibuatPada=sekarang; data.updatedAt=sekarang;
     d.aktivitas.push(data);
     save();
     addLog("Data",formCtx.salin?"Aktivitas disalin":"Aktivitas dicatat",
@@ -2015,8 +2095,16 @@ function loadSnapshots(){
 }
 function saveSnapshots(list){
   if(!wajibEdit("menyimpan snapshot")) return false;
-  try{ localStorage.setItem(kunciSnapUntuk(stateUsername),JSON.stringify(list.slice(0,5))); return true; }
-  catch(e){ toast("⚠️ Penyimpanan penuh untuk snapshot. Hapus snapshot lama/foto besar."); return false; }
+  list=list.slice(0,5);
+  /* Snapshot tinggal di localStorage yang kuotanya kecil: batasi total
+     ukurannya, snapshot tertua dibuang duluan supaya tidak meledak. */
+  while(list.length>1&&JSON.stringify(list).length>4500000) list.pop();
+  while(list.length){
+    try{ localStorage.setItem(kunciSnapUntuk(stateUsername),JSON.stringify(list)); return true; }
+    catch(e){ if(list.length>1) list.pop(); else break; }
+  }
+  toast("⚠️ Penyimpanan penuh untuk snapshot. Hapus snapshot lama/foto besar.");
+  return false;
 }
 function checksum(str){
   if(window.crypto&&crypto.subtle&&crypto.subtle.digest){
@@ -2032,6 +2120,9 @@ function fnv(str){
   return "fnv-"+h.toString(16).padStart(8,"0");
 }
 function paketBackup(){
+  Object.keys(state.days||{}).forEach(function(tgl){
+    (state.days[tgl].aktivitas||[]).forEach(function(a){ a.updatedAt=a.diubahPada||""; });
+  });
   var data=JSON.parse(JSON.stringify(state,function(k,v){
     return (k==="lampiranBlob"||k==="lampiranUrl")?undefined:v;
   }));
@@ -2069,15 +2160,16 @@ function viewLainnya(){
     '<button class="btn btn-danger" data-action="logout" type="button">Keluar</button></div></div>';
   html+='<div class="card"><h3>💾 Backup Terpadu</h3>'+
     '<p class="small" style="line-height:1.7">Data saat ini: <b>'+esc(ringkasanData(state))+'</b>. '+
-    'Backup hanya berisi data akun aktif <b>@'+esc(uLogin?uLogin.username:"")+'</b>: seluruh hari, aktivitas, foto, kesimpulan, kategori manual, dan checklist akun ini, dilengkapi checksum SHA-256 untuk memastikan file tidak rusak/berubah. '+
-    'Data akun lain, akun, password, sesi, dan log aktivitas <b>tidak</b> ikut file backup.</p>'+
+    'Backup hanya berisi data akun aktif <b>@'+esc(uLogin?uLogin.username:"")+'</b>: seluruh hari, aktivitas, foto, lampiran hari, kesimpulan, kategori manual, checklist, dan catatan hapus akun ini, dilengkapi checksum SHA-256 untuk memastikan file tidak rusak/berubah. '+
+    'Data akun lain, akun, password, sesi, dan log aktivitas <b>tidak</b> ikut file backup. '+
+    '<b>Terima Update</b> dari perangkat lain (mis. laptop ↔ HP) memakai file backup yang sama: isinya <b>digabung</b> per aktivitas (yang baru masuk, yang sama diambil terakhir diubah, yang cuma ada di perangkat ini tetap, yang dihapus di file ikut terhapus), bukan menimpa semua.</p>'+
     '<div class="row" style="margin-top:12px">'+
     '<button class="btn btn-primary" data-action="backup-download" type="button">⬇️ Unduh Backup</button>'+
     (bisaEdit()?'<button class="btn" data-action="snapshot-buat" type="button">📸 Buat Snapshot Lokal</button>':"")+'</div>'+
     (bisaEdit()
-      ?'<hr class="sep"><label class="f"><span>Pulihkan dari file backup ke akun @'+esc(uLogin?uLogin.username:"")+'</span>'+
+      ?'<hr class="sep"><label class="f"><span>Terima Update / pulihkan dari file backup ke akun @'+esc(uLogin?uLogin.username:"")+'</span>'+
        '<input type="file" id="restoreFile" accept=".json,application/json"></label>'+
-       '<p class="small muted">Setelah memilih file, isinya ditampilkan sebagai pratinjau dan checksum diverifikasi sebelum data akun ini diganti.</p>'
+       '<p class="small muted">Setelah memilih file, tampil pratinjau gabung (baru/diperbarui/tetap/dihapus) dan checksum diverifikasi. Pilih <b>Gabungkan Data</b> untuk terima update tanpa kehilangan data perangkat ini, atau <b>Timpa Semua</b> cara lama.</p>'
       :'<p class="small muted" style="margin-top:10px">👁️ Akun lihat saja boleh mengunduh backup/ekspor, tetapi tidak bisa memulihkan (impor) atau membuat snapshot.</p>');
   if(snaps.length){
     html+='<hr class="sep"><h3 style="font-size:14px">📸 Snapshot lokal ('+snaps.length+'/5)</h3>'+
@@ -2129,39 +2221,405 @@ function cekUpdate(){
     }).catch(function(){ done("↻ Daily Activities v"+APP_VERSION+"."); });
   }else done("↻ Daily Activities v"+APP_VERSION+" — buka saat online untuk menerima versi terbaru.");
 }
+
+/* ================= TERIMA UPDATE: RESTORE GABUNG =================
+   Gabung per aktivitas berdasarkan id + jam ubah (diubahPada/
+   updatedAt): baru masuk, sama beda diambil terakhir diubah, cuma
+   di perangkat tetap, catatan hapus (tombstone) di file ikut
+   menghapus. Beda isi tapi jam ubah tidak bisa dibandingkan
+   (backup lama tanpa penanda) TIDAK menimpa diam-diam: data
+   perangkat dipertahankan dan ditandai di pratinjau. Lampiran hari
+   digabung per tanggal dengan penanda lampiranDiubahPada /
+   lampiranTerhapusPada; berkasnya di gudang IndexedDB dibersihkan
+   untuk yang terhapus. Foto absen ikut aktivitasnya. Hanya data
+   akun aktif yang digabung. */
+function isiAktivitas(a){
+  return JSON.stringify([a.mulai,a.selesai,a.titikWaktu,a.kategori,a.nama,a.lokasi,
+    a.hasil,a.kendala,a.tindakLanjut,a.tindakTarget,a.tindakSelesai,a.tindakSelesaiTgl,
+    a.status,a.foto,a.lampiranNama,a.lampiranTipe]);
+}
+function salinAktivitas(a){ return JSON.parse(JSON.stringify(a)); }
+function bangunGabungan(masuk){
+  var dev=state;
+  var daftar=[];
+  var ring={baru:0,diperbarui:0,dihapus:0,tetap:0,sama:0,konflik:0,hariBaru:0,
+    lampBaru:0,lampDiperbarui:0,lampDihapus:0,lampTetap:0};
+  var merged=stateKosong();
+  merged.checklist={};
+  Object.keys(masuk.checklist||{}).forEach(function(k){ merged.checklist[k]=masuk.checklist[k]; });
+  Object.keys(dev.checklist||{}).forEach(function(k){ merged.checklist[k]=dev.checklist[k]; });
+  merged.lastUpdateCheck=dev.lastUpdateCheck||"";
+  var katTerlihat={};
+  merged.kategoriCustom=[];
+  (dev.kategoriCustom||[]).concat(masuk.kategoriCustom||[]).forEach(function(k){
+    if(k&&!katTerlihat[k.toLowerCase()]){ katTerlihat[k.toLowerCase()]=1; merged.kategoriCustom.push(k); }
+  });
+  /* Mulai dari salinan data perangkat (blob lampiran dipertahankan). */
+  Object.keys(dev.days||{}).forEach(function(tgl){
+    var d=dev.days[tgl];
+    var salin=JSON.parse(JSON.stringify(d,function(k,v){
+      return (k==="lampiranBlob"||k==="lampiranUrl")?undefined:v;
+    }));
+    salin.lampiranBlob=d.lampiranBlob||null;
+    salin.lampiranUrl=d.lampiranUrl||"";
+    merged.days[tgl]=salin;
+  });
+  function hariGabung(tgl){
+    if(!merged.days[tgl]) merged.days[tgl]={date:tgl,terkunci:false,kesimpulan:"",
+      ditutupPada:"",diubahPada:"",aktivitas:[],lampiranData:null,lampiranNama:"",
+      lampiranTipe:"",lampiranDiubahPada:"",lampiranTerhapusPada:"",lampiranBlob:null,lampiranUrl:""};
+    return merged.days[tgl];
+  }
+  var devById={}, fileById={}, tombDev={}, tombFile={};
+  Object.keys(dev.days||{}).forEach(function(tgl){
+    (dev.days[tgl].aktivitas||[]).forEach(function(a){ devById[a.id]={tgl:tgl,a:a}; });
+  });
+  Object.keys(masuk.days||{}).forEach(function(tgl){
+    (masuk.days[tgl].aktivitas||[]).forEach(function(a){ fileById[a.id]={tgl:tgl,a:a}; });
+  });
+  (dev.terhapus||[]).forEach(function(t){ tombDev[t.id]=t; });
+  (masuk.terhapus||[]).forEach(function(t){ tombFile[t.id]=t; });
+  function catat(jenis,tgl,nama,waktu,catatan){
+    daftar.push({jenis:jenis,tgl:tgl,nama:nama||"",waktu:waktu||"",catatan:catatan||""});
+  }
+  /* Aktivitas dari file: baru / diperbarui / sama / dipertahankan. */
+  Object.keys(fileById).forEach(function(id){
+    var f=fileById[id], aF=f.a, d=devById[id];
+    var mf=waktuMs(aF.diubahPada);
+    var tb=tombDev[id];
+    if(tb&&!d){
+      var mt=waktuMs(tb.terhapusPada);
+      if(mt!==null&&(mf===null||mt>=mf)){
+        ring.konflik++;
+        catat("konflik",f.tgl,aF.nama,tb.terhapusPada,
+          "Sudah dihapus di perangkat ini, tidak dimasukkan lagi.");
+        return;
+      }
+    }
+    if(!d){
+      hariGabung(f.tgl).aktivitas.push(salinAktivitas(aF));
+      ring.baru++;
+      catat("baru",f.tgl,aF.nama,aF.diubahPada,aF.foto?"Baru, termasuk foto buktinya.":"Baru dari file.");
+      return;
+    }
+    var aD=d.a, md=waktuMs(aD.diubahPada);
+    if(isiAktivitas(aD)===isiAktivitas(aF)&&d.tgl===f.tgl){
+      ring.sama++;
+      var target=merged.days[d.tgl].aktivitas.filter(function(x){ return x.id===id; })[0];
+      if(target){ target.diubahPada=waktuTerbaru(aD.diubahPada,aF.diubahPada);
+        target.updatedAt=target.diubahPada; }
+      return;
+    }
+    if(mf!==null&&md!==null&&mf>md){
+      Object.keys(merged.days).forEach(function(tgl){
+        merged.days[tgl].aktivitas=merged.days[tgl].aktivitas.filter(function(x){ return x.id!==id; });
+      });
+      hariGabung(f.tgl).aktivitas.push(salinAktivitas(aF));
+      ring.diperbarui++;
+      catat("diperbarui",f.tgl,aF.nama,aF.diubahPada,
+        "Diperbarui dari file (terakhir diubah "+fmtWaktu(aF.diubahPada)+
+        ", di perangkat "+fmtWaktu(aD.diubahPada)+")"+(aF.foto?", termasuk foto buktinya.":"."));
+      return;
+    }
+    if(mf!==null&&md!==null&&mf<md){
+      ring.tetap++;
+      catat("tetap",d.tgl,aD.nama,aD.diubahPada,
+        "Di perangkat ini lebih baru ("+fmtWaktu(aD.diubahPada)+" vs file "+
+        fmtWaktu(aF.diubahPada)+"), dipertahankan.");
+      return;
+    }
+    ring.konflik++;
+    catat("konflik",d.tgl,aD.nama,aD.diubahPada||aF.diubahPada,
+      (mf===null||md===null
+        ? "Isi berbeda tapi jam ubah tidak lengkap (backup lama), data perangkat dipertahankan. Pakai Timpa Semua bila isi file yang benar."
+        : "Isi berbeda tapi jam ubah sama, data perangkat dipertahankan."));
+  });
+  /* Aktivitas cuma di perangkat: tetap, kecuali dihapus di file. */
+  Object.keys(devById).forEach(function(id){
+    if(fileById[id]) return;
+    var d=devById[id], aD=d.a, tb=tombFile[id];
+    if(tb){
+      var mt=waktuMs(tb.terhapusPada), md=waktuMs(aD.diubahPada);
+      if(mt!==null&&(md===null||mt>=md)){
+        merged.days[d.tgl].aktivitas=merged.days[d.tgl].aktivitas
+          .filter(function(x){ return x.id!==id; });
+        ring.dihapus++;
+        catat("dihapus",d.tgl,aD.nama,tb.terhapusPada,
+          "Dihapus di file pada "+fmtWaktu(tb.terhapusPada)+", ikut terhapus di sini"+
+          (aD.foto?" termasuk foto buktinya.":"."));
+        return;
+      }
+      ring.konflik++;
+      catat("konflik",d.tgl,aD.nama,aD.diubahPada,
+        "Sudah dihapus di file, tapi di perangkat ini diubah sesudahnya ("+
+        fmtWaktu(aD.diubahPada)+"), dipertahankan.");
+      return;
+    }
+    ring.tetap++;
+  });
+  /* Kesimpulan/kunci hari: terakhir diubah, tanpa penanda = perangkat. */
+  Object.keys(masuk.days||{}).forEach(function(tgl){
+    var f=masuk.days[tgl], dDev=(dev.days||{})[tgl];
+    var berarti=f.aktivitas.length||f.terkunci||f.kesimpulan||f.lampiranData||f.lampiranTerhapusPada;
+    if(!dDev){
+      if(!berarti&&!merged.days[tgl]) return;
+      var h=hariGabung(tgl);
+      h.terkunci=!!f.terkunci; h.kesimpulan=f.kesimpulan||"";
+      h.ditutupPada=f.ditutupPada||""; h.diubahPada=f.diubahPada||"";
+      if(berarti) ring.hariBaru++;
+      return;
+    }
+    var metaSama=!!dDev.terkunci===!!f.terkunci&&(dDev.kesimpulan||"")===(f.kesimpulan||"")&&
+      (dDev.ditutupPada||"")===(f.ditutupPada||"");
+    if(metaSama) return;
+    var mf=waktuMs(f.diubahPada), md=waktuMs(dDev.diubahPada);
+    if(mf!==null&&md!==null&&mf>md){
+      var h2=hariGabung(tgl);
+      h2.terkunci=!!f.terkunci; h2.kesimpulan=f.kesimpulan||"";
+      h2.ditutupPada=f.ditutupPada||""; h2.diubahPada=f.diubahPada||"";
+      catat("diperbarui",tgl,"Kesimpulan/kunci hari",f.diubahPada,
+        "Kesimpulan/kunci hari diperbarui dari file ("+fmtWaktu(f.diubahPada)+").");
+    }else if(mf!==null&&md!==null&&mf<md){
+      catat("tetap",tgl,"Kesimpulan/kunci hari",dDev.diubahPada,
+        "Kesimpulan/kunci hari di perangkat ini lebih baru, dipertahankan.");
+    }else{
+      ring.konflik++;
+      catat("konflik",tgl,"Kesimpulan/kunci hari",dDev.diubahPada||f.diubahPada,
+        "Kesimpulan/kunci hari berbeda tapi jam ubah tidak bisa dibandingkan, data perangkat dipertahankan.");
+    }
+  });
+  /* Lampiran hari per tanggal. */
+  var lampiranOps=[];
+  var semuaTgl={};
+  Object.keys(dev.days||{}).forEach(function(tgl){ semuaTgl[tgl]=1; });
+  Object.keys(masuk.days||{}).forEach(function(tgl){ semuaTgl[tgl]=1; });
+  Object.keys(semuaTgl).sort().forEach(function(tgl){
+    var dDev=(dev.days||{})[tgl], dFile=(masuk.days||{})[tgl];
+    var devAda=!!(dDev&&(dDev.lampiranBlob||dDev.lampiranData||dDev.lampiranNama));
+    var fileAda=!!(dFile&&dFile.lampiranData);
+    var fileMetaSaja=!!(dFile&&dFile.lampiranNama&&!dFile.lampiranData);
+    var h=merged.days[tgl]||null;
+    function pasangDariFile(jenis){
+      var hh=hariGabung(tgl);
+      hh.lampiranBlob=null; hh.lampiranUrl=""; hh.lampiranData=null;
+      hh.lampiranNama=dFile.lampiranNama||"lampiran";
+      hh.lampiranTipe=dFile.lampiranTipe||"";
+      hh.lampiranDiubahPada=dFile.lampiranDiubahPada||"";
+      hh.lampiranTerhapusPada="";
+      lampiranOps.push({op:"put",tgl:tgl,dataUrl:dFile.lampiranData,
+        nama:hh.lampiranNama,tipe:hh.lampiranTipe,diubahPada:hh.lampiranDiubahPada});
+      if(jenis==="baru"){ ring.lampBaru++;
+        catat("lampiran",tgl,"Lampiran hari: "+hh.lampiranNama,dFile.lampiranDiubahPada,
+          "Lampiran hari baru dari file."); }
+      else{ ring.lampDiperbarui++;
+        catat("lampiran",tgl,"Lampiran hari: "+hh.lampiranNama,dFile.lampiranDiubahPada,
+          "Lampiran hari diperbarui dari file (terakhir dipasang "+fmtWaktu(dFile.lampiranDiubahPada)+")."); }
+    }
+    if(fileAda&&!devAda){
+      var mtDev=dDev?waktuMs(dDev.lampiranTerhapusPada):null;
+      var mf0=waktuMs(dFile.lampiranDiubahPada);
+      if(mtDev!==null&&(mf0===null||mtDev>=mf0)){
+        ring.konflik++;
+        catat("konflik",tgl,"Lampiran hari: "+(dFile.lampiranNama||"lampiran"),
+          dDev.lampiranTerhapusPada,
+          "Lampiran hari ini sudah dihapus di perangkat ini, tidak dimasukkan lagi.");
+        if(h) h.lampiranTerhapusPada=dDev.lampiranTerhapusPada;
+      }else pasangDariFile("baru");
+      return;
+    }
+    if(fileAda&&devAda){
+      var samaLamp=(dDev.lampiranNama||"")===(dFile.lampiranNama||"")&&
+        (dDev.lampiranTipe||"")===(dFile.lampiranTipe||"")&&
+        (dDev.lampiranDiubahPada||"")===(dFile.lampiranDiubahPada||"");
+      if(samaLamp){ ring.lampTetap++; if(h) h.lampiranTerhapusPada=""; return; }
+      var mf=waktuMs(dFile.lampiranDiubahPada), md=waktuMs(dDev.lampiranDiubahPada);
+      if(mf!==null&&md!==null&&mf>md){ pasangDariFile("diperbarui"); return; }
+      if(mf!==null&&md!==null&&mf<md){
+        ring.lampTetap++; if(h) h.lampiranTerhapusPada="";
+        catat("tetap",tgl,"Lampiran hari: "+(dDev.lampiranNama||"lampiran"),dDev.lampiranDiubahPada,
+          "Lampiran hari di perangkat ini lebih baru, dipertahankan.");
+        return;
+      }
+      ring.konflik++;
+      catat("konflik",tgl,"Lampiran hari: "+(dDev.lampiranNama||"lampiran"),
+        dDev.lampiranDiubahPada||dFile.lampiranDiubahPada,
+        "Lampiran hari berbeda tapi jam pasang tidak bisa dibandingkan, lampiran perangkat dipertahankan.");
+      if(h) h.lampiranTerhapusPada="";
+      return;
+    }
+    if(!fileAda&&devAda){
+      var mtFile=dFile?waktuMs(dFile.lampiranTerhapusPada):null;
+      var md2=waktuMs(dDev.lampiranDiubahPada);
+      if(mtFile!==null&&(md2===null||mtFile>=md2)){
+        var hh2=hariGabung(tgl);
+        hh2.lampiranBlob=null; hh2.lampiranUrl=""; hh2.lampiranData=null;
+        hh2.lampiranNama=""; hh2.lampiranTipe=""; hh2.lampiranDiubahPada="";
+        hh2.lampiranTerhapusPada=dFile.lampiranTerhapusPada;
+        lampiranOps.push({op:"delete",tgl:tgl});
+        ring.lampDihapus++;
+        catat("dihapus",tgl,"Lampiran hari: "+(dDev.lampiranNama||"lampiran"),
+          dFile.lampiranTerhapusPada,
+          "Lampiran hari dihapus di file pada "+fmtWaktu(dFile.lampiranTerhapusPada)+
+          ", ikut terhapus dan gudang berkas dibersihkan.");
+        return;
+      }
+      ring.lampTetap++;
+      if(h) h.lampiranTerhapusPada="";
+      if(mtFile!==null) catat("tetap",tgl,"Lampiran hari: "+(dDev.lampiranNama||"lampiran"),
+        dDev.lampiranDiubahPada,
+        "Lampiran hari di perangkat ini dipasang sesudah penghapusan di file, dipertahankan.");
+      return;
+    }
+    /* Tidak ada lampiran dua-duanya: bawa catatan hapus terakhir. */
+    if(h){
+      h.lampiranTerhapusPada=waktuTerbaru(dDev?dDev.lampiranTerhapusPada:"",
+        dFile?dFile.lampiranTerhapusPada:"");
+    }
+    if(fileMetaSaja&&!devAda){
+      ring.konflik++;
+      catat("konflik",tgl,"Lampiran hari: "+dFile.lampiranNama,dFile.lampiranDiubahPada,
+        "Di file hanya ada nama lampiran tanpa berkasnya (snapshot lokal tanpa lampiran besar), tidak dipasang.");
+    }
+  });
+  /* Catatan hapus gabungan: union, yang hidup lagi dibuang. */
+  var hidup={};
+  Object.keys(merged.days).forEach(function(tgl){
+    merged.days[tgl].aktivitas.forEach(function(a){ hidup[a.id]=1; });
+  });
+  var perHapus={};
+  (dev.terhapus||[]).concat(masuk.terhapus||[]).forEach(function(t){
+    if(hidup[t.id]) return;
+    var lama=perHapus[t.id];
+    if(!lama||(waktuMs(t.terhapusPada)||0)>=(waktuMs(lama.terhapusPada)||0)) perHapus[t.id]=t;
+  });
+  merged.terhapus=Object.keys(perHapus).map(function(id){ return perHapus[id]; })
+    .sort(function(x,y){ return (waktuMs(y.terhapusPada)||0)-(waktuMs(x.terhapusPada)||0); })
+    .slice(0,5000);
+  /* Hari kosong tanpa isi/catatan dibersihkan. */
+  Object.keys(merged.days).forEach(function(tgl){
+    var d=merged.days[tgl];
+    if(!d.aktivitas.length&&!d.terkunci&&!d.kesimpulan&&!d.lampiranNama&&
+       !d.lampiranData&&!d.lampiranBlob&&!d.lampiranTerhapusPada) delete merged.days[tgl];
+  });
+  var urut={baru:0,diperbarui:1,lampiran:2,dihapus:3,konflik:4,tetap:5};
+  daftar.sort(function(x,y){
+    return (urut[x.jenis]-urut[y.jenis])||x.tgl.localeCompare(y.tgl)||x.nama.localeCompare(y.nama);
+  });
+  return {state:merged,ringkasan:ring,daftar:daftar,lampiranOps:lampiranOps};
+}
+function terapkanGabungan(rencana,sumber){
+  if(!wajibEdit("menggabungkan data")) return;
+  var username=stateUsername;
+  var gagal=0;
+  var janji=rencana.lampiranOps.map(function(op){
+    var p=op.op==="put"
+      ? simpanLampiranKeIDB(username,op.tgl,dataUrlKeBlob(op.dataUrl),op.nama,op.tipe,op.diubahPada)
+      : idbLampiran("delete",kunciLampiran(username,op.tgl));
+    return p.catch(function(){ gagal++; });
+  });
+  Promise.all(janji).then(function(){
+    if(stateUsername!==username) return;
+    state=rencana.state;
+    if(!save()){
+      muatStateUntuk(username);
+      toast("⚠️ Gabung gagal disimpan (penyimpanan penuh). Data perangkat dimuat ulang, buat backup lalu coba lagi.");
+      render(); return;
+    }
+    closeSheet();
+    muatLampiranHari(username);
+    var r=rencana.ringkasan;
+    addLog("Backup","Data digabung (Terima Update)","Dari "+sumber+": +"+r.baru+" baru, "+
+      r.diperbarui+" diperbarui, "+r.tetap+" tetap di perangkat, "+r.dihapus+" dihapus, "+
+      r.konflik+" dipertahankan perlu dicek; lampiran hari +"+r.lampBaru+"/"+
+      r.lampDiperbarui+" diperbarui/"+r.lampDihapus+" dihapus. Hasil: "+ringkasanData(state)+".");
+    tglAktif=todayISO(); laporanTgl=todayISO();
+    toast("✅ Data digabung: +"+r.baru+" baru · "+r.diperbarui+" diperbarui · "+
+      r.dihapus+" dihapus · "+r.tetap+" tetap."+
+      (gagal?" ⚠️ "+gagal+" lampiran gagal masuk gudang berkas.":""));
+    go("hariIni");
+  });
+}
 function previewRestore(paket,sumber){
   if(!wajibEdit("mengimpor/memulihkan backup")) return;
   var data=normalizeState(paket.data||paket);
   var hitung=hitungData(data);
   var sekarang=hitungData(state);
+  var rencana=bangunGabungan(data);
+  var r=rencana.ringkasan;
+  var fileLama=!(paket.data&&Array.isArray(paket.data.terhapus));
   var verifikasi=function(csOk){
-    openSheet(sheetHead("👁️ Pratinjau Pulihkan Data",
-      "Sumber: "+esc(sumber)+". Data akun aktif <b>@"+esc(stateUsername||"")+"</b> akan <b>diganti</b> dengan isi backup ini. Data akun lain, akun, sesi, dan log tidak berubah.")+
+    var ikon={baru:"➕ Baru",diperbarui:"🔄 Diperbarui",lampiran:"📎 Lampiran",
+      dihapus:"🗑️ Dihapus",konflik:"⚠️ Dipertahankan",tetap:"📌 Tetap"};
+    var tampil=rencana.daftar.slice(0,100);
+    var daftarHTML=tampil.length
+      ? '<div class="gabung-list">'+tampil.map(function(x){
+          return '<div class="gabung-item"><b>'+ikon[x.jenis]+': '+esc(x.nama||"(tanpa nama)")+'</b>'+
+            '<div class="meta">'+esc(fmtTglSingkat(x.tgl))+
+            (x.waktu?" · jam ubah "+esc(fmtWaktu(x.waktu)):" · tanpa jam ubah")+
+            (x.catatan?"<br>"+esc(x.catatan):"")+'</div></div>';
+        }).join("")+
+        (rencana.daftar.length>tampil.length
+          ? '<div class="gabung-item"><div class="meta">…dan '+
+            (rencana.daftar.length-tampil.length)+' perubahan lain.</div></div>' : "")+
+        '</div>'
+      : '<p class="small muted" style="margin:10px 0">Tidak ada perubahan: isi file sama dengan data perangkat ini.</p>';
+    openSheet(sheetHead("👁️ Pratinjau Terima Update",
+      "Sumber: "+esc(sumber)+". <b>Gabungkan Data</b> menggabungkan isi file ke data akun aktif <b>@"+
+      esc(stateUsername||"")+"</b> tanpa menghilangkan data perangkat ini. "+
+      "<b>Timpa Semua</b> cara lama mengganti seluruh data akun ini dengan isi file. "+
+      "Data akun lain, akun, sesi, dan log tidak berubah.")+
       '<dl class="kv">'+
-      (paket.pemilik?kv("Pemilik backup","@"+esc(paket.pemilik)+(paket.pemilik!==stateUsername?" — berbeda dari akun aktif @"+esc(stateUsername||"")+", pastikan memang mau dipulihkan ke akun ini":"")):"")+
-      kv("Checksum",csOk===null?"Tidak ada di file":(csOk?"✓ Cocok (SHA-256)":"✕ TIDAK cocok — file mungkin rusak/berubah"))+
+      (paket.pemilik?kv("Pemilik backup","@"+esc(paket.pemilik)+(paket.pemilik!==stateUsername?" — berbeda dari akun aktif @"+esc(stateUsername||"")+", pastikan memang mau digabung ke akun ini":"")):"")+
+      kv("Checksum",csOk===null?"Tidak ada di file":(csOk?"✓ Cocok (SHA-256)":"✕ TIDAK cocok — file mungkin rusak/berubah, periksa lagi sebelum lanjut"))+
       kv("Isi backup",hitung.hari+" hari terisi · "+hitung.aktivitas+" aktivitas · "+hitung.foto+" foto · "+hitung.tindakBelum+" tindak lanjut belum tuntas · "+hitung.kategoriCustom+" kategori manual")+
       kv("Data saat ini",sekarang.hari+" hari terisi · "+sekarang.aktivitas+" aktivitas · "+sekarang.foto+" foto")+
       '</dl>'+
-      '<div class="row"><button class="btn btn-primary" id="restoreOk" type="button">✔ Pulihkan Data Ini</button>'+
+      '<h3 style="font-size:14.5px;margin-top:6px">Hasil gabung</h3>'+
+      '<div class="gabung-ringkas">'+
+      '<span class="gabung-chip">+'+r.baru+' aktivitas baru'+(r.hariBaru?" ("+r.hariBaru+" hari baru)":"")+'</span>'+
+      '<span class="gabung-chip">'+r.diperbarui+' diperbarui</span>'+
+      '<span class="gabung-chip">'+r.tetap+' tetap di perangkat</span>'+
+      '<span class="gabung-chip del">'+r.dihapus+' dihapus</span>'+
+      '<span class="gabung-chip">'+r.sama+' sama</span>'+
+      (r.konflik?'<span class="gabung-chip warn">'+r.konflik+' perlu dicek (dipertahankan)</span>':"")+
+      '<span class="gabung-chip">📎 lampiran hari +'+r.lampBaru+' · '+r.lampDiperbarui+
+        ' diperbarui · '+r.lampDihapus+' dihapus · '+r.lampTetap+' tetap</span>'+
+      '</div>'+
+      (fileLama?'<p class="small muted" style="line-height:1.6">File ini backup lama (belum ada catatan hapus/penanda gabung): tidak ada data yang dihapus dari file ini, dan isi yang berbeda tanpa jam ubah tidak menimpa data perangkat.</p>':"")+
+      (paket.lampiranTidakIkut?'<p class="small muted" style="line-height:1.6">Snapshot ini tanpa berkas lampiran hari (terlalu besar untuk snapshot lokal). <b>Gabungkan Data</b> aman; <b>Timpa Semua</b> akan menghilangkan lampiran hari di perangkat ini.</p>':"")+
+      daftarHTML+
+      '<div class="row"><button class="btn btn-primary" id="gabungOk" type="button">🔀 Gabungkan Data</button>'+
+      '<button class="btn btn-danger" id="timpaOk" type="button">Timpa Semua (cara lama)</button>'+
       '<button class="btn" data-action="tutup-sheet" type="button">Batal</button></div>');
     bindActions(document.getElementById("sheet"));
-    document.getElementById("restoreOk").addEventListener("click",function(){
+    document.getElementById("gabungOk").addEventListener("click",function(){
+      terapkanGabungan(rencana,sumber);
+    });
+    document.getElementById("timpaOk").addEventListener("click",function(){
       if(!wajibEdit("mengimpor/memulihkan backup")) return;
-      state=data; if(!save()) return; closeSheet();
-      hapusSemuaLampiranUser(stateUsername).then(function(){
-        muatLampiranHari(stateUsername);
-      });
-      addLog("Backup","Data dipulihkan","Dari "+sumber+": "+ringkasanData(state)+".");
-      tglAktif=todayISO(); laporanTgl=todayISO();
-      toast("✅ Data dipulihkan: "+ringkasanData(state)+".");
-      go("hariIni");
+      confirmSheet("Timpa semua data @"+esc(stateUsername||"")+"?",
+        "Cara lama: seluruh data akun aktif @"+esc(stateUsername||"")+
+        " diganti isi file ini. Data yang cuma ada di perangkat ini akan hilang"+
+        (paket.lampiranTidakIkut?", termasuk lampiran hari (snapshot ini tanpa berkas lampiran)":"")+
+        ". Data akun lain tidak berubah.",
+        "Ya, Timpa Semua",function(){
+          if(!wajibEdit("mengimpor/memulihkan backup")) return;
+          state=data; if(!save()) return; closeSheet();
+          hapusSemuaLampiranUser(stateUsername).then(function(){
+            muatLampiranHari(stateUsername);
+          });
+          addLog("Backup","Data dipulihkan (timpa semua)","Dari "+sumber+": "+ringkasanData(state)+".");
+          tglAktif=todayISO(); laporanTgl=todayISO();
+          toast("✅ Data dipulihkan: "+ringkasanData(state)+".");
+          go("hariIni");
+        });
     });
   };
   if(paket.checksum&&paket.data){
     checksum(JSON.stringify(paket.data)).then(function(cs){ verifikasi(cs===paket.checksum); });
   }else verifikasi(null);
 }
+
 
 
 /* ================= LOGIN / INFO LOGIN / PENGGUNA / LOG ================= */
@@ -2477,9 +2935,10 @@ function handleAction(b){
     var a=d?d.aktivitas.filter(function(x){return x.id===id;})[0]:null;
     if(!a) return;
     confirmSheet("Hapus aktivitas ini?",
-      '"'+esc(a.nama)+'" ('+esc(fmtJam(a))+') pada '+esc(fmtTglSingkat(tglAktif))+' akan dihapus permanen dari perangkat ini.',
+      '"'+esc(a.nama)+'" ('+esc(fmtJam(a))+') pada '+esc(fmtTglSingkat(tglAktif))+' akan dihapus dari perangkat ini. Penghapusan tercatat, jadi saat Terima Update gabung aktivitas ini ikut terhapus di perangkat lain dan tidak muncul lagi dari backup lama.',
       "Ya, Hapus",function(){
         if(!wajibAdmin("menghapus aktivitas")) return;
+        catatTerhapus(a,tglAktif);
         d.aktivitas=d.aktivitas.filter(function(x){return x.id!==id;});
         save();
         addLog("Data","Aktivitas dihapus",fmtTglSingkat(tglAktif)+" · "+a.nama);
@@ -2493,6 +2952,8 @@ function handleAction(b){
     var namaLamp=dLamp.lampiranNama||"lampiran";
     idbLampiran("delete",kunciLampiran(stateUsername,tglAktif)).catch(function(){});
     pasangLampiranKeHari(tglAktif,null,"","");
+    dLamp.lampiranTerhapusPada=new Date().toISOString();
+    dLamp.diubahPada=dLamp.lampiranTerhapusPada;
     if(!save()){ render(); return; }
     addLog("Data","Lampiran hari dihapus",fmtTglSingkat(tglAktif)+" · "+namaLamp);
     toast("🗑️ Lampiran hari ini dihapus.");
@@ -2506,7 +2967,8 @@ function handleAction(b){
       esc(fmtTgl(tglAktif))+" akan dibuka lagi sehingga aktivitas bisa ditambah, diubah, dan dihapus.",
       "Ya, Buka Kunci",function(){
         if(!wajibEdit("membuka kunci hari")) return;
-        dh.terkunci=false; dh.ditutupPada=""; if(!save()) return;
+        dh.terkunci=false; dh.ditutupPada=""; dh.diubahPada=new Date().toISOString();
+        if(!save()) return;
         addLog("Data","Hari dibuka kuncinya",fmtTgl(tglAktif)+" dibuka kembali untuk diubah.");
         toast("🔓 Hari dibuka, silakan diubah."); render();
       });
@@ -2597,14 +3059,37 @@ function handleAction(b){
   else if(act==="snapshot-buat"){
     if(!wajibEdit("membuat snapshot")) return;
     paketBackup().then(function(paket){
-      var snaps=loadSnapshots();
-      snaps.unshift({id:uid(),label:"Snapshot "+fmtTglSingkat(todayISO())+" "+nowTime().replace(":", "."),
-        at:fmtWaktu(new Date().toISOString()),ringkasan:ringkasanData(state),
-        checksum:paket.checksum,paket:paket});
-      if(saveSnapshots(snaps)){
-        addLog("Backup","Snapshot dibuat",ringkasanData(state)+".");
-        toast("📸 Snapshot lokal dibuat."); render();
+      /* Snapshot di localStorage: lampiran hari besar tidak ikut
+         supaya kuota tidak meledak. Backup unduhan tetap lengkap. */
+      var tanpaLampiran=false;
+      var janji=Promise.resolve(paket);
+      if(JSON.stringify(paket).length>3000000){
+        Object.keys(paket.data.days||{}).forEach(function(tgl){
+          if(paket.data.days[tgl].lampiranData){
+            delete paket.data.days[tgl].lampiranData; tanpaLampiran=true;
+          }
+        });
+        if(tanpaLampiran){
+          paket.lampiranTidakIkut=true;
+          janji=checksum(JSON.stringify(paket.data)).then(function(cs){
+            paket.checksum=cs; return paket;
+          });
+        }
       }
+      return janji.then(function(paketSiap){
+        var snaps=loadSnapshots();
+        snaps.unshift({id:uid(),label:"Snapshot "+fmtTglSingkat(todayISO())+" "+nowTime().replace(":", "."),
+          at:fmtWaktu(new Date().toISOString()),ringkasan:ringkasanData(state),
+          checksum:paketSiap.checksum,paket:paketSiap});
+        if(saveSnapshots(snaps)){
+          addLog("Backup","Snapshot dibuat",ringkasanData(state)+
+            (tanpaLampiran?" (tanpa berkas lampiran hari, terlalu besar untuk snapshot lokal)":"")+".");
+          toast(tanpaLampiran
+            ? "📸 Snapshot dibuat tanpa berkas lampiran hari (terlalu besar). Pakai Unduh Backup untuk yang lengkap."
+            : "📸 Snapshot lokal dibuat.");
+          render();
+        }
+      });
     });
   }
   else if(act==="snapshot-preview"){
@@ -2654,6 +3139,7 @@ function handleAction(b){
           localStorage.removeItem(kunciDataUntuk(uReset.username));
           localStorage.removeItem(kunciSnapUntuk(uReset.username));
         }catch(e){}
+        hapusSemuaLampiranUser(uReset.username);
         addLog("Pengguna","Data pengguna direset admin","Data dan snapshot ID @"+uReset.username+" ("+uReset.nama+") direset kosong oleh admin @"+(currentUser()?currentUser().username:"-")+".");
         toast("🗑️ Data @"+uReset.username+" direset kosong."); render();
       });
@@ -2677,6 +3163,7 @@ function handleAction(b){
           localStorage.removeItem(kunciDataUntuk(u.username));
           localStorage.removeItem(kunciSnapUntuk(u.username));
         }catch(e){}
+        hapusSemuaLampiranUser(u.username);
         addLog("Pengguna","Pengguna dihapus","ID @"+u.username+" ("+u.nama+") beserta data pribadinya dihapus admin.");
         toast("🗑️ Pengguna @"+u.username+" dihapus."); render();
       });
@@ -2709,7 +3196,7 @@ function bindView(){
       if(!aFoto){ toast("⚠️ Aktivitas tidak ditemukan."); return; }
       if(dFoto.terkunci){ toast("🔒 Hari ini terkunci. Buka kunci dulu untuk mengubah."); return; }
       var fotoLama=aFoto.foto;
-      aFoto.foto=dataUrl; aFoto.diubahPada=new Date().toISOString();
+      aFoto.foto=dataUrl; aFoto.diubahPada=new Date().toISOString(); aFoto.updatedAt=aFoto.diubahPada;
       if(!save()){ aFoto.foto=fotoLama; render(); return; }
       addLog("Data","Foto bukti ditambah",fmtTglSingkat(tglFoto)+" · "+aFoto.nama+" ("+fmtJam(aFoto)+")");
       toast("📷 Foto bukti terpasang di "+aFoto.nama+".");
@@ -2727,8 +3214,10 @@ function bindView(){
       if(hasil.error){ toast("⚠️ "+hasil.error); return; }
       var dLamp=ensureDay(tglLamp);
       if(dLamp.terkunci){ toast("🔒 Hari ini terkunci. Buka kunci dulu untuk mengubah lampiran."); return; }
-      simpanLampiranKeIDB(stateUsername,tglLamp,hasil.blob,hasil.nama,hasil.tipe).then(function(){
-        pasangLampiranKeHari(tglLamp,hasil.blob,hasil.nama,hasil.tipe);
+      var sekarangLamp=new Date().toISOString();
+      simpanLampiranKeIDB(stateUsername,tglLamp,hasil.blob,hasil.nama,hasil.tipe,sekarangLamp).then(function(){
+        pasangLampiranKeHari(tglLamp,hasil.blob,hasil.nama,hasil.tipe,sekarangLamp);
+        dLamp.lampiranTerhapusPada=""; dLamp.diubahPada=sekarangLamp;
         if(!save()){ render(); return; }
         addLog("Data","Lampiran hari ditambah",fmtTglSingkat(tglLamp)+" · "+hasil.nama);
         toast("📎 Lampiran hari ini terpasang: "+hasil.nama);
@@ -2893,7 +3382,7 @@ function bindView(){
     var fd=new FormData(formSelesai);
     var d=ensureDay(tglAktif);
     d.kesimpulan=String(fd.get("kesimpulan")||"").trim();
-    d.terkunci=true; d.ditutupPada=new Date().toISOString();
+    d.terkunci=true; d.ditutupPada=new Date().toISOString(); d.diubahPada=d.ditutupPada;
     save();
     var r=ringkasanHari(tglAktif);
     addLog("Data","Hari diselesaikan",fmtTgl(tglAktif)+": "+r.total+" aktivitas, "+r.selesai+" selesai, "+r.tindak.length+" tindak lanjut.");
