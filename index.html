@@ -293,7 +293,7 @@ aside.side{display:none}
 <aside class="side" aria-label="Menu utama">
   <div class="side-brand">
     <span class="side-logo" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.5 2.5L16 9.5"/></svg></span>
-    <span><b>Daily Activities</b><small>Pelaporan harian kegiatan kantor</small><span class="side-ver" id="sideVer">v1.5.5</span></span>
+    <span><b>Daily Activities</b><small>Pelaporan harian kegiatan kantor</small><span class="side-ver" id="sideVer">v1.5.6</span></span>
   </div>
   <nav id="sideNav" aria-label="Menu utama laptop"></nav>
   <div class="side-foot">Data tersimpan lokal di perangkat ini.</div>
@@ -305,7 +305,7 @@ aside.side{display:none}
       <h1>Daily Activities</h1>
       <div class="sub">Pelaporan harian kegiatan kantor</div>
     </div>
-    <span class="ver-badge" id="verBadge">v1.5.5</span>
+    <span class="ver-badge" id="verBadge">v1.5.6</span>
     <div class="top-actions">
       <span class="autosave"><span class="dot"></span><span id="autosaveTxt">Data lokal</span></span>
       <span id="userBar"></span>
@@ -319,7 +319,7 @@ aside.side{display:none}
 <div id="printArea"></div>
 <script>
 "use strict";
-/* ================= Daily Activities v1.5.5 =================
+/* ================= Daily Activities v1.5.6 =================
    Sistem pelaporan harian standalone (terpisah dari Daily Report
    yang untuk perjalanan). Tanpa menu Persiapan. 1 hari = 1 laporan,
    isinya timeline aktivitas. Login lokal campuran + Info Login +
@@ -333,7 +333,7 @@ aside.side{display:none}
    log sama sekali, pencatatan log tetap jalan. Real kosong: pertama dibuka tanpa data contoh sama
    sekali. Semua data lokal di perangkat (localStorage), offline
    penuh tanpa CDN/font eksternal. */
-var APP_VERSION = "1.5.5";
+var APP_VERSION = "1.5.6";
 var LS_KEY = "daily-activities-v1";
 var LS_SNAP = "daily-activities-snapshots-v1";
 /* Pola kunci data per akun. Admin = kunci lama persis (data lama
@@ -367,7 +367,7 @@ var CHECKLIST_DEF = [
   ["laporan-rentang","Laporan rentang tanggal","Di Laporan & Ekspor pilih Rentang Tanggal, lalu cek pratinjau dan unduhan berisi tanggal dalam rentang saja."],
   ["edit","Edit, salin & hapus","Ubah satu aktivitas, salin/duplikat, lalu hapus salinannya."],
   ["shortcut-selesai","Shortcut Selesaikan","Aktivitas Berlanjut/Tertunda tekan tombol ✓ Selesaikan di kartunya, status langsung jadi Selesai tanpa masuk Edit."],
-  ["catat-cepat","Catat Cepat absen, istirahat & Daily Report","Tekan Absen Masuk, Mulai Istirahat, Selesai Istirahat, Absen Pulang, dan Daily Report. Pastikan tercatat jam sekarang, istirahat jadi rentang berdurasi, Daily Report tercatat sekali sehari dengan ID tanggal, foto bisa ditambah dari kartu, dan Batalkan bekerja."],
+  ["catat-cepat","Catat Cepat absen, istirahat & Daily Report","Tekan Absen Masuk, Mulai Istirahat, Selesai Istirahat, Absen Pulang, dan Daily Report. Pastikan tercatat jam sekarang, istirahat jadi rentang berdurasi, Daily Report tercatat per rentang tanggal laporan (penanda masuk tiap tanggal, ID rentangnya), foto bisa ditambah dari kartu, dan Batalkan bekerja."],
   ["kamera","Kamera foto bukti","Ambil foto langsung dari kamera HP pada form aktivitas."],
   ["galeri","Foto dari galeri","Pilih foto yang sudah ada di galeri HP."],
   ["selesai-hari","Selesaikan hari & buka kunci","Selesaikan hari sampai terkunci, lalu buka kunci lagi."],
@@ -1065,13 +1065,24 @@ function isAbsenCepat(a){
 function cariAbsen(acts,nama){
   return acts.filter(function(a){return a.kategori==="Kehadiran"&&a.nama===nama;})[0]||null;
 }
-function namaDailyReport(tgl){
+function idTanggalDailyReport(tgl){
   var p=String(tgl).split("-");
-  return "Aktivitas berada di Daily Report ("+p[2]+"-"+p[1]+"-"+p[0]+")";
+  return p[2]+"-"+p[1]+"-"+p[0];
 }
-function cariDailyReport(acts,tgl){
-  var nama=namaDailyReport(tgl);
-  return acts.filter(function(a){return a.nama===nama;})[0]||null;
+function namaDailyReport(tgl){
+  return "Aktivitas berada di Daily Report ("+idTanggalDailyReport(tgl)+")";
+}
+function namaDailyReportRentang(mulai,selesai){
+  if(mulai===selesai) return namaDailyReport(mulai);
+  return "Aktivitas berada di Daily Report ("+idTanggalDailyReport(mulai)+
+    " s.d. "+idTanggalDailyReport(selesai)+")";
+}
+function isPenandaDailyReport(a){
+  return !!a&&typeof a.nama==="string"&&
+    a.nama.indexOf("Aktivitas berada di Daily Report (")===0;
+}
+function cariDailyReport(acts){
+  return acts.filter(isPenandaDailyReport)[0]||null;
 }
 function istirahatBerjalan(acts){
   return acts.filter(function(a){return a.kategori==="Istirahat"&&a.status==="Berlanjut";})[0]||null;
@@ -1079,7 +1090,7 @@ function istirahatBerjalan(acts){
 function jamTitik(t){ return String(t||"").replace(":", "."); }
 function catatCepatHTML(tgl,acts){
   var masuk=cariAbsen(acts,"Absen Masuk"), pulang=cariAbsen(acts,"Absen Pulang");
-  var dailyReport=cariDailyReport(acts,tgl);
+  var dailyReport=cariDailyReport(acts);
   var jalan=istirahatBerjalan(acts);
   var breaks=acts.filter(function(a){return a.kategori==="Istirahat"&&a.status==="Selesai";});
   var terakhir=breaks.length?breaks[breaks.length-1]:null;
@@ -1092,7 +1103,7 @@ function catatCepatHTML(tgl,acts){
     '<button type="button" class="cepat-btn cepat-masuk" data-action="catat-cepat" data-jenis="masuk"'+(masuk||pulang?" disabled":"")+'><span class="t">'+(masuk?"✓ Sudah Masuk":"Absen Masuk")+'</span><span class="s">'+(masuk?"Tercatat "+jamTitik(masuk.mulai):"Sekali tekan, jam sekarang tercatat")+'</span></button>'+
     '<button type="button" class="cepat-btn cepat-istirahat" data-action="catat-cepat" data-jenis="istirahat"'+(pulang&&!jalan?" disabled":"")+'><span class="t">'+(jalan?"Selesai Istirahat":terakhir?"Mulai Istirahat Lagi":"Mulai Istirahat")+'</span><span class="s">'+(jalan?"Sejak "+jamTitik(jalan.mulai)+" · tekan lagi untuk kembali":terakhir?"Terakhir "+jamTitik(terakhir.mulai)+"–"+jamTitik(terakhir.selesai):"Tekan saat mulai, tekan lagi saat kembali")+'</span></button>'+
     '<button type="button" class="cepat-btn cepat-pulang" data-action="catat-cepat" data-jenis="pulang"'+(pulang?" disabled":"")+'><span class="t">'+(pulang?"✓ Sudah Pulang":"Absen Pulang")+'</span><span class="s">'+(pulang?"Tercatat "+jamTitik(pulang.mulai):jalan?"Istirahat sekalian ditutup":"Sekali tekan, jam sekarang tercatat")+'</span></button>'+
-    '<button type="button" class="cepat-btn cepat-dailyreport" data-action="catat-cepat" data-jenis="dailyreport"'+(dailyReport?" disabled":"")+'><span class="t">'+(dailyReport?"✓ Daily Report Tercatat":"📋 Daily Report")+'</span><span class="s">'+(dailyReport?"Tercatat "+jamTitik(dailyReport.mulai):"Sekali tekan, tercatat aktivitas di Daily Report tanggal ini")+'</span></button>'+
+    "<button type=\"button\" class=\"cepat-btn cepat-dailyreport\" data-action=\"catat-cepat\" data-jenis=\"dailyreport\"><span class=\"t\">"+(dailyReport?"✓ Daily Report Tercatat":"📋 Daily Report")+"</span><span class=\"s\">"+(dailyReport?"Tanggal ini tercatat "+jamTitik(dailyReport.mulai)+" · tekan untuk rentang lain":"Pilih rentang tanggal laporan, penanda masuk tiap tanggal")+"</span></button>"+
     '</div>'+
     '<p class="cepat-note">Tidak perlu isi form. Foto bisa ditambah sesudahnya dari kartu di timeline, jadi absennya tidak tertahan.'+
     (tgl!==todayISO()?' Catatan masuk ke tanggal ini dengan jam sekarang, jamnya bisa diedit sesudahnya.':'')+'</p></div>';
@@ -1107,12 +1118,12 @@ function buatAktivitasCepat(jenis,jam,sekarang){
     dasar.status="Berlanjut"; }
   return dasar;
 }
-function buatAktivitasDailyReport(tgl,jam,sekarang){
+function buatAktivitasDailyReport(nama,jam,sekarang){
   /* Penanda kegiatan lapangan ada di sistem Daily Report (ro
-     22 Dec 2026): bukan membuka sistemnya, sekali tekan tercatat
-     di timeline tanggal yang dibuka, ID = tanggal itu. */
+     22 Dec 2026): bukan membuka sistemnya, tercatat di timeline
+     tiap tanggal rentang laporan, ID = rentang tanggalnya. */
   return {id:uid(),mulai:jam,selesai:"",titikWaktu:true,kategori:"Lapangan",
-    nama:namaDailyReport(tgl),lokasi:"",hasil:"",kendala:"",tindakLanjut:"",
+    nama:nama,lokasi:"",hasil:"",kendala:"",tindakLanjut:"",
     tindakTarget:"",tindakSelesai:false,tindakSelesaiTgl:"",status:"Selesai",
     foto:null,lampiranNama:"",lampiranTipe:"",dibuatPada:sekarang,
     diubahPada:sekarang,updatedAt:sekarang};
@@ -1120,6 +1131,79 @@ function buatAktivitasDailyReport(tgl,jam,sekarang){
 function tutupIstirahat(a,jam,sekarang){
   a.selesai=jam; a.titikWaktu=false; a.status="Selesai"; a.diubahPada=sekarang; a.updatedAt=sekarang;
   a.hasil="";
+}
+function dailyReportSheet(){
+  if(!wajibEdit("mencatat Daily Report")) return;
+  openSheet(sheetHead("📋 Daily Report — Rentang Tanggal",
+    "Satu laporan Daily Report bisa mencakup banyak tanggal. Penanda <b>Aktivitas berada di Daily Report</b> akan masuk ke <b>tiap tanggal</b> dalam rentang ini. Tanggal yang sudah ada penandanya atau terkunci dilewati.")+
+    '<form id="dailyReportForm">'+
+    fld("Tanggal mulai laporan",'<input type="date" id="drMulaiInp" value="'+esc(tglAktif)+'">')+
+    fld("Tanggal selesai laporan",'<input type="date" id="drSelesaiInp" value="'+esc(tglAktif)+'">')+
+    '<div class="row"><button class="btn btn-primary" type="submit">📋 Catat Penanda</button>'+
+    '<button class="btn" data-action="tutup-sheet" type="button">Batal</button></div></form>');
+  bindActions(document.getElementById("sheet"));
+  document.getElementById("dailyReportForm").addEventListener("submit",function(e){
+    e.preventDefault();
+    var mulai=document.getElementById("drMulaiInp").value;
+    var selesai=document.getElementById("drSelesaiInp").value;
+    if(catatDailyReportRentang(mulai,selesai)) closeSheet();
+  });
+}
+function catatDailyReportRentang(mulai,selesai){
+  if(!wajibEdit("mencatat Daily Report")) return false;
+  if(!validISODate(mulai)||!validISODate(selesai)){
+    toast("⚠️ Isi tanggal mulai dan tanggal selesai dulu."); return false;
+  }
+  if(selesai<mulai){
+    toast("⚠️ Tanggal selesai tidak boleh sebelum tanggal mulai. Periksa lagi rentangnya.");
+    return false;
+  }
+  var n=selisihHari(mulai,selesai)+1;
+  if(n>92){
+    toast("⚠️ Rentang maksimal 92 hari (sekarang "+n+" hari). Persempit rentangnya.");
+    return false;
+  }
+  var nama=namaDailyReportRentang(mulai,selesai);
+  var jam=nowTime(), sekarang=new Date().toISOString();
+  var snapshot={}, masuk=[], sudahAda=0, terkunci=0;
+  for(var i=0;i<n;i++){
+    var tgl=addDays(mulai,i), d=getDay(tgl);
+    if(d&&d.terkunci){ terkunci++; continue; }
+    if(d&&cariDailyReport(d.aktivitas)){ sudahAda++; continue; }
+    snapshot[tgl]=d?JSON.parse(JSON.stringify(d.aktivitas)):null;
+    ensureDay(tgl).aktivitas.push(buatAktivitasDailyReport(nama,jam,sekarang));
+    masuk.push(tgl);
+  }
+  function pulihkan(){
+    Object.keys(snapshot).forEach(function(t){
+      if(snapshot[t]===null) delete state.days[t];
+      else if(state.days[t]) state.days[t].aktivitas=snapshot[t];
+    });
+  }
+  var dilewati=sudahAda+terkunci;
+  var rincianDilewati=dilewati?(" Dilewati "+dilewati+" tanggal"+
+    (sudahAda?" ("+sudahAda+" sudah ada penanda":"")+
+    (terkunci?(sudahAda?", ":" (")+terkunci+" terkunci":"")+
+    (sudahAda||terkunci?")":"")+"."):"";
+  if(!masuk.length){
+    toast("📋 Tidak ada penanda baru yang masuk."+rincianDilewati);
+    return true;
+  }
+  if(!save()){ pulihkan(); render(); return false; }
+  var msg="📋 "+nama+" tercatat di "+masuk.length+" tanggal "+jamTitik(jam)+"."+rincianDilewati;
+  addLog("Data","Daily Report",msg.replace(/^📋\s*/,""));
+  render();
+  toastUndo(msg,function(){
+    if(!wajibEdit("membatalkan Daily Report")) return;
+    var adaTerkunci=masuk.some(function(t){ var d=getDay(t); return d&&d.terkunci; });
+    if(adaTerkunci){ toast("🔒 Ada tanggal yang terkunci, tidak bisa dibatalkan."); return; }
+    pulihkan();
+    if(!save()){ render(); return; }
+    addLog("Data","Daily Report dibatalkan",nama+" dibatalkan dari "+masuk.length+" tanggal.");
+    toast("↩️ Dibatalkan.");
+    render();
+  });
+  return true;
 }
 function catatCepat(jenis){
   if(!wajibEdit("mencatat absen/istirahat")) return;
@@ -1154,10 +1238,7 @@ function catatCepat(jenis){
       logAksi="Istirahat mulai";
     }
   }else if(jenis==="dailyreport"){
-    if(cariDailyReport(acts,tglAktif)){ toast("Daily Report tanggal ini sudah tercatat."); return; }
-    acts.push(buatAktivitasDailyReport(tglAktif,jam,sekarang));
-    msg="📋 "+namaDailyReport(tglAktif)+" tercatat "+jamTitik(jam)+".";
-    logAksi="Daily Report";
+    dailyReportSheet(); return;
   }else return;
   if(tglAktif!==todayISO()) msg+=" Masuk ke "+fmtTglSingkat(tglAktif)+", jamnya bisa diedit.";
   if(!save()){ d.aktivitas=snapshot; render(); return; }
