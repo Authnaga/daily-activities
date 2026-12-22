@@ -273,7 +273,7 @@ aside.side{display:none}
 <aside class="side" aria-label="Menu utama">
   <div class="side-brand">
     <span class="side-logo" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.5 2.5L16 9.5"/></svg></span>
-    <span><b>Daily Activities</b><small>Pelaporan harian kegiatan kantor</small><span class="side-ver" id="sideVer">v1.3.8</span></span>
+    <span><b>Daily Activities</b><small>Pelaporan harian kegiatan kantor</small><span class="side-ver" id="sideVer">v1.3.9</span></span>
   </div>
   <nav id="sideNav" aria-label="Menu utama laptop"></nav>
   <div class="side-foot">Data tersimpan lokal di perangkat ini.</div>
@@ -285,7 +285,7 @@ aside.side{display:none}
       <h1>Daily Activities</h1>
       <div class="sub">Pelaporan harian kegiatan kantor</div>
     </div>
-    <span class="ver-badge" id="verBadge">v1.3.8</span>
+    <span class="ver-badge" id="verBadge">v1.3.9</span>
     <div class="top-actions">
       <span class="autosave"><span class="dot"></span><span id="autosaveTxt">Data lokal</span></span>
       <span id="userBar"></span>
@@ -299,7 +299,7 @@ aside.side{display:none}
 <div id="printArea"></div>
 <script>
 "use strict";
-/* ================= Daily Activities v1.3.8 =================
+/* ================= Daily Activities v1.3.9 =================
    Sistem pelaporan harian standalone (terpisah dari Daily Report
    yang untuk perjalanan). Tanpa menu Persiapan. 1 hari = 1 laporan,
    isinya timeline aktivitas. Login lokal campuran + Info Login +
@@ -313,7 +313,7 @@ aside.side{display:none}
    log sama sekali, pencatatan log tetap jalan. Real kosong: pertama dibuka tanpa data contoh sama
    sekali. Semua data lokal di perangkat (localStorage), offline
    penuh tanpa CDN/font eksternal. */
-var APP_VERSION = "1.3.8";
+var APP_VERSION = "1.3.9";
 var LS_KEY = "daily-activities-v1";
 var LS_SNAP = "daily-activities-snapshots-v1";
 /* Pola kunci data per akun. Admin = kunci lama persis (data lama
@@ -416,6 +416,12 @@ function normalizeState(s){
       if(!validISODate(tgl)) return;
       var d=s.days[tgl]||{};
       var acts=(Array.isArray(d.aktivitas)?d.aktivitas:[]).map(normalizeAktivitas).filter(Boolean);
+      acts.forEach(function(a){
+        var cepat=(a.kategori==="Kehadiran"&&(a.nama==="Absen Masuk"||a.nama==="Absen Pulang"))||
+                  (a.kategori==="Istirahat"&&a.nama==="Istirahat");
+        if(cepat&&["Mulai kerja / tiba di kantor.","Selesai kerja / pulang.",
+          "Sedang istirahat, belum kembali.","Istirahat selesai, kembali kerja."].indexOf(a.hasil)>=0) a.hasil="";
+      });
       out.days[tgl]={
         date:tgl, terkunci:!!d.terkunci, kesimpulan:str(d.kesimpulan),
         ditutupPada:str(d.ditutupPada), aktivitas:acts
@@ -853,6 +859,9 @@ function isCatatCepat(a){
   return (a.kategori==="Kehadiran"&&(a.nama==="Absen Masuk"||a.nama==="Absen Pulang"))||
          (a.kategori==="Istirahat"&&a.nama==="Istirahat");
 }
+function isAbsenCepat(a){
+  return a.kategori==="Kehadiran"&&(a.nama==="Absen Masuk"||a.nama==="Absen Pulang");
+}
 function cariAbsen(acts,nama){
   return acts.filter(function(a){return a.kategori==="Kehadiran"&&a.nama===nama;})[0]||null;
 }
@@ -881,15 +890,15 @@ function buatAktivitasCepat(jenis,jam,sekarang){
   var dasar={id:uid(),mulai:jam,selesai:"",titikWaktu:true,kategori:"Kehadiran",nama:"",
     lokasi:"",hasil:"",kendala:"",tindakLanjut:"",tindakTarget:"",tindakSelesai:false,
     tindakSelesaiTgl:"",status:"Selesai",foto:null,dibuatPada:sekarang,diubahPada:sekarang};
-  if(jenis==="masuk"){ dasar.nama="Absen Masuk"; dasar.hasil="Mulai kerja / tiba di kantor."; }
-  if(jenis==="pulang"){ dasar.nama="Absen Pulang"; dasar.hasil="Selesai kerja / pulang."; }
+  if(jenis==="masuk"){ dasar.nama="Absen Masuk"; }
+  if(jenis==="pulang"){ dasar.nama="Absen Pulang"; }
   if(jenis==="istirahat"){ dasar.kategori="Istirahat"; dasar.nama="Istirahat"; dasar.titikWaktu=false;
-    dasar.status="Berlanjut"; dasar.hasil="Sedang istirahat, belum kembali."; }
+    dasar.status="Berlanjut"; }
   return dasar;
 }
 function tutupIstirahat(a,jam,sekarang){
   a.selesai=jam; a.titikWaktu=false; a.status="Selesai"; a.diubahPada=sekarang;
-  if(a.hasil==="Sedang istirahat, belum kembali.") a.hasil="Istirahat selesai, kembali kerja.";
+  a.hasil="";
 }
 function catatCepat(jenis){
   if(!wajibEdit("mencatat absen/istirahat")) return;
@@ -997,20 +1006,20 @@ function kartuAktivitas(tgl,a,terkunci){
   else if(a.titikWaktu||!a.selesai) meta.push("🕐 satu jam saja");
   else meta.push("⏱ "+(a.kategori==="Istirahat"&&!durasiMenit(a)?"kurang dari 1 mnt":fmtDurasi(durasiMenit(a))));
   html+='<div class="meta">'+meta.join(" · ")+'</div>';
-  if(a.hasil) html+='<p class="hasil"><b>Hasil:</b> '+esc(a.hasil)+'</p>';
-  if(a.kendala) html+='<p class="hasil"><b>Kendala:</b> '+esc(a.kendala)+'</p>';
-  if(a.tindakLanjut){
+  if(a.hasil&&!isCatatCepat(a)) html+='<p class="hasil"><b>Hasil:</b> '+esc(a.hasil)+'</p>';
+  if(a.kendala&&!isCatatCepat(a)) html+='<p class="hasil"><b>Kendala:</b> '+esc(a.kendala)+'</p>';
+  if(a.tindakLanjut&&!isCatatCepat(a)){
     html+='<p class="hasil"><b>Tindak lanjut:</b> '+esc(a.tindakLanjut)+
       (a.tindakTarget?' <span class="muted">(target '+esc(fmtTglSingkat(a.tindakTarget))+')</span>':"")+
       (a.tindakSelesai?' <span class="pill pill-green">✓ tuntas'+(a.tindakSelesaiTgl?" "+esc(fmtTglSingkat(a.tindakSelesaiTgl)):"")+'</span>'
                       :' <span class="pill pill-amber">belum tuntas</span>')+'</p>';
   }
-  if(a.foto) html+='<img class="foto" src="'+a.foto+'" alt="Foto bukti '+esc(a.nama)+'">';
+  if(a.foto&&a.kategori!=="Istirahat") html+='<img class="foto" src="'+a.foto+'" alt="Foto bukti '+esc(a.nama)+'">';
   if(!terkunci&&bisaEdit()){
     html+='<div class="actions">'+
-      (isCatatCepat(a)?'<button class="btn btn-sm" data-action="foto-cepat" data-id="'+esc(a.id)+'" type="button">📷 '+(a.foto?"Ganti Foto":"Tambah Foto")+'</button>':"")+
+      (isAbsenCepat(a)?'<button class="btn btn-sm" data-action="foto-cepat" data-id="'+esc(a.id)+'" type="button">📷 '+(a.foto?"Ganti Foto":"Tambah Foto")+'</button>':"")+
       '<button class="btn btn-sm" data-action="edit-aktivitas" data-id="'+esc(a.id)+'" type="button">✏️ Edit</button>'+
-      '<button class="btn btn-sm" data-action="salin-aktivitas" data-id="'+esc(a.id)+'" type="button">⧉ Salin</button>'+
+      (isCatatCepat(a)?"":'<button class="btn btn-sm" data-action="salin-aktivitas" data-id="'+esc(a.id)+'" type="button">⧉ Salin</button>')+
       (bisaKelola()?'<button class="btn btn-sm btn-danger" data-action="hapus-aktivitas" data-id="'+esc(a.id)+'" type="button">🗑️ Hapus</button>':"")+
       (a.status!=="Selesai"?'<button class="btn btn-sm btn-primary" data-action="selesaikan-aktivitas" data-id="'+esc(a.id)+'" type="button" style="margin-left:auto">✓ Selesaikan</button>':"")+'</div>';
   }
@@ -1044,6 +1053,8 @@ function bukaFormAktivitas(tgl,editId,salinDari){
     foto:a?a.foto:null,
     awal:a?JSON.parse(JSON.stringify(a)):null,
     salin:!!salinDari,
+    cepat:!!(editId&&a&&isCatatCepat(a)),
+    istirahatCepat:!!(editId&&a&&a.kategori==="Istirahat"&&a.nama==="Istirahat"),
     jamMulai:jamMulai, jamSelesai:jamSelesai
   };
   go("formAktivitas");
@@ -1064,6 +1075,25 @@ function viewFormAktivitas(){
   if(!bisaEdit()) return emptyState("🔒","Akun lihat saja","Akun lihat saja tidak bisa menambah atau mengubah aktivitas. Anda hanya bisa melihat, memfilter, dan mengekspor laporan.");
   if(!formCtx) return viewHariIni();
   var a=formCtx.awal||{};
+  if(formCtx.cepat){
+    /* Absen/Istirahat: cukup waktunya, foto hanya absen.
+       Tanpa keterangan hasil/kendala/tindak lanjut. */
+    var titikCepat=formCtx.jenisWaktu==="titik";
+    return '<h2 class="view-title">✏️ Edit '+esc(a.nama||"Catat Cepat")+'</h2>'+
+      '<p class="view-sub">'+esc(fmtTgl(formCtx.tgl))+' · '+(formCtx.istirahatCepat?"Cukup waktunya saja, tanpa foto dan tanpa keterangan.":"Cukup waktunya dan foto buktinya, tanpa keterangan.")+'</p>'+
+      '<div class="card"><div class="err-box" id="formErr" role="alert"></div>'+
+      '<form id="formAktivitas"><div class="grid2">'+
+      fld(titikCepat?"Jam *":"Jam mulai *",'<input type="time" name="mulai" id="jamMulaiInp" required value="'+esc(formCtx.jamMulai)+'">')+
+      (titikCepat?"":fld("Jam selesai",'<input type="time" name="selesai" id="jamSelesaiInp" value="'+esc(a.selesai||"")+'">'))+
+      '</div>'+
+      (titikCepat?"":'<p class="small muted" style="margin:-4px 0 12px">Jam selesai kosong berarti istirahat masih berjalan.</p>')+
+      (formCtx.istirahatCepat?"":'<span class="field-label">Foto bukti (opsional)</span><div id="fotoArea">'+fotoAreaHTML()+'</div>'+
+        '<label class="f"><span>Ambil / pilih foto</span><input type="file" id="fotoInput" accept="image/*" capture="environment"></label>')+
+      '<div class="row" style="margin-top:6px">'+
+      '<button class="btn btn-primary" type="submit" style="flex:1;min-height:50px;font-size:15.5px">💾 Simpan</button>'+
+      '<button class="btn" data-action="batal-form" type="button">Batal</button></div>'+
+      '</form></div>';
+  }
   var judul=formCtx.editId?"✏️ Edit Aktivitas":(formCtx.salin?"⧉ Salin Aktivitas":"＋ Catat Aktivitas");
   var html='<h2 class="view-title">'+judul+'</h2>'+
     '<p class="view-sub">'+esc(fmtTgl(formCtx.tgl))+' · Mode cepat cukup isi nama kegiatan dan hasil, sisanya boleh kosong.</p>'+
@@ -1140,15 +1170,15 @@ function prosesFoto(file){
 function simpanAktivitas(form){
   if(!wajibEdit("menyimpan aktivitas")) return;
   var fd=new FormData(form);
-  var nama=String(fd.get("nama")||"").trim();
+  var nama=String(fd.get("nama")||"").trim()||(formCtx.cepat&&formCtx.awal?formCtx.awal.nama:"");
   var titik=formCtx.jenisWaktu==="titik";
   var mulai=String(fd.get("mulai")||""), selesai=titik?"":String(fd.get("selesai")||"");
   var err=document.getElementById("formErr");
   function gagal(msg){ err.textContent=msg; err.classList.add("show"); err.scrollIntoView({block:"center"}); }
   if(!nama) return gagal("Nama kegiatan wajib diisi.");
   if(!/^\d{2}:\d{2}$/.test(mulai)) return gagal(titik?"Jam wajib diisi.":"Jam mulai wajib diisi.");
-  if(!titik&&!/^\d{2}:\d{2}$/.test(selesai)) return gagal("Jam selesai wajib diisi untuk rentang jam.");
-  if(!titik&&menitDari(selesai)<menitDari(mulai)) return gagal("Jam selesai tidak boleh sebelum jam mulai. Periksa lagi jamnya.");
+  if(!titik&&!/^\d{2}:\d{2}$/.test(selesai)&&!(formCtx.istirahatCepat&&!selesai)) return gagal("Jam selesai wajib diisi untuk rentang jam.");
+  if(!titik&&selesai&&menitDari(selesai)<menitDari(mulai)) return gagal("Jam selesai tidak boleh sebelum jam mulai. Periksa lagi jamnya.");
   var d=ensureDay(formCtx.tgl);
   if(d.terkunci) return gagal("Hari ini terkunci. Buka kunci dulu untuk mengubah.");
   var sekarang=new Date().toISOString();
@@ -1159,7 +1189,8 @@ function simpanAktivitas(form){
     kendala:String(fd.get("kendala")||"").trim(),
     tindakLanjut:String(fd.get("tindakLanjut")||"").trim(),
     tindakTarget:validISODate(String(fd.get("tindakTarget")||""))?String(fd.get("tindakTarget")):"",
-    status:formCtx.status, foto:formCtx.foto, diubahPada:sekarang
+    status:formCtx.istirahatCepat?(selesai?"Selesai":"Berlanjut"):formCtx.status,
+    foto:formCtx.istirahatCepat?null:formCtx.foto, diubahPada:sekarang
   };
   if(formCtx.editId){
     var lama=d.aktivitas.filter(function(x){return x.id===formCtx.editId;})[0];
