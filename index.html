@@ -313,6 +313,19 @@ aside.side{display:none}
 .tema-wrap{margin-bottom:24px}
 .tampilan-preview{border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:14px}
 .tampilan-preview .pv-head{border-radius:11px;padding:10px 13px;font-weight:800;margin-bottom:10px}
+/* Gambar latar per akun (v1.5.12): lapisan tetap di belakang semua
+   isi, tidak menggeser layout. Overlay otomatis (putih di terang,
+   gelap di mode gelap) menjaga kartu/tulisan tetap terbaca. */
+:root{--latar-img:none;--latar-opacity:.55;--latar-blur:0px;--latar-overlay:rgba(244,246,241,.45)}
+body::before{content:"";position:fixed;inset:-40px;z-index:-2;pointer-events:none;
+  background-image:var(--latar-img);background-size:cover;background-position:center;
+  opacity:var(--latar-opacity);filter:blur(var(--latar-blur))}
+body::after{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background:var(--latar-overlay)}
+body.latar-gradasi{background:linear-gradient(160deg,var(--accent-soft),var(--bg) 55%,var(--accent-soft))}
+body.gelap{--latar-overlay:rgba(20,24,26,.55)}
+@media print{body::before,body::after{display:none}}
+.latar-range{width:100%;accent-color:var(--accent2)}
+.latar-status{font-size:12.5px;color:var(--muted);line-height:1.55;margin:6px 0 12px}
 body.gelap{
   --bg:#14181a; --card:#1f262b; --ink:#e8ecec; --muted:#a7b3b0;
   --green-soft:#173d27; --line:#39434a;
@@ -391,7 +404,7 @@ body.gelap #toast{background:#0d1114;border:1px solid var(--line)}
    log sama sekali, pencatatan log tetap jalan. Real kosong: pertama dibuka tanpa data contoh sama
    sekali. Semua data lokal di perangkat (localStorage), offline
    penuh tanpa CDN/font eksternal. */
-var APP_VERSION = "1.5.11";
+var APP_VERSION = "1.5.12";
 var LS_KEY = "daily-activities-v1";
 var LS_SNAP = "daily-activities-snapshots-v1";
 /* Pola kunci data per akun. Admin = kunci lama persis (data lama
@@ -442,7 +455,7 @@ var CHECKLIST_DEF = [
   ["pwa","Install PWA / layar utama","Tambahkan ke layar utama dari menu browser."],
   ["offline","Mode offline","Matikan internet, aplikasi dan data tetap bisa dibuka."],
   ["update","Cek update","Tekan Cek Update saat online, versi terbaca benar."],
-  ["tampilan","Tampilan per akun","Di Info Login tekan Tampilan Saya: ganti warna tema/custom, mode gelap, ukuran tulisan, dan kepadatan. Pastikan hanya akun ini yang berubah; akun lain tetap seperti semula, warna kalender libur/Daily Report tidak ikut berubah."],
+  ["tampilan","Tampilan per akun","Di Info Login tekan Tampilan Saya: ganti warna tema/custom, mode gelap, ukuran tulisan, kepadatan, dan gambar latar (unggah gambar, atur kejelasan/blur, hapus gambar). Pastikan hanya akun ini yang berubah; akun lain tetap seperti semula, warna kalender libur/Daily Report tidak ikut berubah."],
   ["layar","Layar kecil","Semua menu terbaca rapi di HP tanpa geser kanan-kiri."]
 ];
 
@@ -1232,7 +1245,12 @@ var TEMA_TAMPILAN={
 };
 function tampilanBawaan(){
   return {tema:"hijau",warna:"#177245",mode:"terang",ukuran:"sedang",
-    kepadatan:"lapang",diubahPada:""};
+    kepadatan:"lapang",latar:"polos",latarOpacity:55,latarBlur:0,
+    latarNama:"",diubahPada:""};
+}
+function jepitAngka(v,min,maks,bawaan){
+  v=Number(v); if(!isFinite(v)) return bawaan;
+  return Math.max(min,Math.min(maks,Math.round(v)));
 }
 function normalizeTampilan(t){
   if(!t||typeof t!=="object") return null;
@@ -1243,6 +1261,10 @@ function normalizeTampilan(t){
     mode:t.mode==="gelap"?"gelap":"terang",
     ukuran:["kecil","sedang","besar"].indexOf(t.ukuran)>=0?t.ukuran:d.ukuran,
     kepadatan:t.kepadatan==="rapat"?"rapat":"lapang",
+    latar:["polos","gradasi","gambar"].indexOf(t.latar)>=0?t.latar:"polos",
+    latarOpacity:jepitAngka(t.latarOpacity,15,100,55),
+    latarBlur:jepitAngka(t.latarBlur,0,20,0),
+    latarNama:str(t.latarNama),
     diubahPada:str(t.diubahPada)
   };
 }
@@ -1253,7 +1275,8 @@ function labelTampilan(t){
   t=normalizeTampilan(t)||tampilanBawaan();
   var tema=t.tema==="custom"?"Custom "+t.warna:TEMA_TAMPILAN[t.tema].label;
   return tema+" · "+(t.mode==="gelap"?"Gelap":"Terang")+" · tulisan "+t.ukuran+
-    " · "+t.kepadatan;
+    " · "+t.kepadatan+" · latar "+
+    (t.latar==="gambar"?"gambar":t.latar==="gradasi"?"gradasi":"polos");
 }
 function hexRgb(hex){
   return [parseInt(hex.slice(1,3),16),parseInt(hex.slice(3,5),16),parseInt(hex.slice(5,7),16)];
@@ -1285,12 +1308,111 @@ function warnaTeksAksen(accent,gelap){
     hasil=campurWarna(hasil,gelap?"#ffffff":"#000000",0.12);
   return hasil;
 }
+/* Gambar latar disimpan di gudang berkas browser (IndexedDB) per
+   akun, kunci username, terpisah dari lampiran hari. Tidak pernah
+   dikirim ke internet; ikut backup akun sebagai dataURL. */
+var idbLatarPromise=null;
+var latarUrlCache={}; /* username -> objectURL gambar tersimpan */
+function bukaIDBLatar(){
+  if(idbLatarPromise) return idbLatarPromise;
+  idbLatarPromise=new Promise(function(resolve,reject){
+    if(!window.indexedDB){ reject(new Error("IndexedDB tidak tersedia")); return; }
+    var req=indexedDB.open("daily-activities-latar",1);
+    req.onupgradeneeded=function(){ req.result.createObjectStore("latar"); };
+    req.onsuccess=function(){ resolve(req.result); };
+    req.onerror=function(){ reject(req.error); };
+  });
+  return idbLatarPromise;
+}
+function idbLatar(op,kunci,nilai){
+  return bukaIDBLatar().then(function(db){
+    return new Promise(function(resolve,reject){
+      var tx=db.transaction("latar",op==="get"?"readonly":"readwrite");
+      var store=tx.objectStore("latar");
+      var req=op==="put"?store.put(nilai,kunci):op==="delete"?store.delete(kunci):store.get(kunci);
+      req.onsuccess=function(){ resolve(req.result); };
+      req.onerror=function(){ reject(req.error); };
+    });
+  });
+}
+function simpanLatarKeIDB(username,blob,nama,diubahPada){
+  if(latarUrlCache[username]){ try{ URL.revokeObjectURL(latarUrlCache[username]); }catch(e){} delete latarUrlCache[username]; }
+  return idbLatar("put",username,{blob:blob,nama:nama||"",diubahPada:diubahPada||""});
+}
+function hapusLatarDariIDB(username){
+  if(latarUrlCache[username]){ try{ URL.revokeObjectURL(latarUrlCache[username]); }catch(e){} delete latarUrlCache[username]; }
+  return idbLatar("delete",username).catch(function(){});
+}
+function ambilLatarDariIDB(username){
+  return idbLatar("get",username).then(function(v){
+    return (v&&v.blob)?v:null;
+  }).catch(function(){ return null; });
+}
+function urlLatarTersimpan(username){
+  if(latarUrlCache[username]) return Promise.resolve(latarUrlCache[username]);
+  return ambilLatarDariIDB(username).then(function(v){
+    if(!v) return "";
+    latarUrlCache[username]=URL.createObjectURL(v.blob);
+    return latarUrlCache[username];
+  });
+}
+/* Kompres gambar latar: sisi maks 1920px, JPEG, target <~1,5 MB.
+   Gagal/format salah/file raksasa -> {error}, tampilan lama utuh. */
+function prosesGambarLatar(file){
+  if(!file) return Promise.resolve({error:"Belum ada gambar dipilih."});
+  if(!/^image\//.test(file.type||""))
+    return Promise.resolve({error:"Berkas itu bukan gambar. Pilih gambar (JPG/PNG/WebP)."});
+  if(file.size>25*1024*1024)
+    return Promise.resolve({error:"Gambar terlalu besar ("+Math.round(file.size/1048576)+" MB), maks 25 MB. Perkecil dulu gambarnya."});
+  return new Promise(function(resolve){
+    var url=URL.createObjectURL(file);
+    var img=new Image();
+    img.onerror=function(){ URL.revokeObjectURL(url);
+      resolve({error:"Gambar tidak bisa dibaca. Coba gambar lain."}); };
+    img.onload=function(){
+      try{
+        var maks=1920,w=img.naturalWidth||img.width,h=img.naturalHeight||img.height;
+        if(!w||!h) throw new Error("ukuran kosong");
+        if(w>maks||h>maks){ var r=maks/Math.max(w,h); w=Math.round(w*r); h=Math.round(h*r); }
+        var coba=function(lebar,tinggi,kualitas,sisa){
+          var c=document.createElement("canvas"); c.width=lebar; c.height=tinggi;
+          c.getContext("2d").drawImage(img,0,0,lebar,tinggi);
+          c.toBlob(function(blob){
+            if(!blob){ URL.revokeObjectURL(url);
+              resolve({error:"Gambar gagal diproses. Coba gambar lain."}); return; }
+            if(blob.size>1500000&&sisa>0){
+              if(kualitas>0.45) coba(lebar,tinggi,kualitas-0.15,sisa-1);
+              else coba(Math.round(lebar*0.75),Math.round(tinggi*0.75),0.6,sisa-1);
+              return;
+            }
+            URL.revokeObjectURL(url);
+            resolve({blob:blob,nama:file.name||"gambar-latar.jpg"});
+          },"image/jpeg",kualitas);
+        };
+        coba(w,h,0.82,6);
+      }catch(e){ URL.revokeObjectURL(url);
+        resolve({error:"Gambar tidak bisa dibaca. Coba gambar lain."}); }
+    };
+    img.src=url;
+  });
+}
 function pasanganAksen(t){
   if(t.tema!=="custom"&&TEMA_TAMPILAN[t.tema])
     return {accent:TEMA_TAMPILAN[t.tema].accent,accent2:TEMA_TAMPILAN[t.tema].accent2};
   return {accent:t.warna,accent2:campurWarna(t.warna,"#ffffff",0.22)};
 }
-function terapkanTampilanObj(t){
+function pasangLapisanLatar(t,urlGambar){
+  var akar=document.documentElement.style;
+  var pakai=t.latar==="gambar"&&urlGambar;
+  akar.setProperty("--latar-img",pakai?'url("'+urlGambar+'")':"none");
+  akar.setProperty("--latar-opacity",String(t.latarOpacity/100));
+  akar.setProperty("--latar-blur",t.latarBlur+"px");
+  akar.setProperty("--latar-overlay",pakai
+    ?(t.mode==="gelap"?"rgba(20,24,26,.45)":"rgba(244,246,241,.38)")
+    :(t.mode==="gelap"?"rgba(20,24,26,.55)":"rgba(244,246,241,.45)"));
+  if(document.body) document.body.classList.toggle("latar-gradasi",t.latar==="gradasi");
+}
+function terapkanTampilanObj(t,username,urlGambarDraft){
   t=normalizeTampilan(t)||tampilanBawaan();
   var pas=pasanganAksen(t), gelap=t.mode==="gelap";
   var akar=document.documentElement.style;
@@ -1311,15 +1433,32 @@ function terapkanTampilanObj(t){
   Array.prototype.forEach.call(document.querySelectorAll('meta[name="theme-color"]'),function(m){
     m.setAttribute("content",pas.accent);
   });
+  /* Lapisan latar: draft pratinjau langsung; gambar tersimpan dimuat
+     dari gudang berkas akun itu (async, hanya dipasang bila akun dan
+     pilihan latarnya masih sama saat selesai dimuat). */
+  if(t.latar!=="gambar"){ pasangLapisanLatar(t,""); }
+  else if(urlGambarDraft!==undefined){ pasangLapisanLatar(t,urlGambarDraft); }
+  else{
+    var pemilik=username||(currentUser()?currentUser().username:null);
+    pasangLapisanLatar(t,pemilik&&latarUrlCache[pemilik]?latarUrlCache[pemilik]:"");
+    if(pemilik) urlLatarTersimpan(pemilik).then(function(url){
+      var uKini=currentUser();
+      if(!url||!uKini||uKini.username!==pemilik||tampilanPratinjau) return;
+      var tKini=tampilanPengguna(uKini);
+      if(tKini.latar==="gambar") pasangLapisanLatar(tKini,url);
+    });
+  }
   return t;
 }
 var tampilanPratinjau=null; /* {username} selama sheet tampilan akun sendiri terbuka */
 function terapkanTampilanAkun(){
   if(tampilanPratinjau) return; /* pratinjau langsung jangan ditimpa render */
   var u=currentUser();
-  terapkanTampilanObj(u?tampilanPengguna(u):tampilanBawaan());
+  terapkanTampilanObj(u?tampilanPengguna(u):tampilanBawaan(),u?u.username:null);
 }
-function simpanTampilan(username,t){
+/* gambarDraft: {blob,nama} gambar baru, "hapus" untuk menghapus
+   gambar tersimpan, null untuk mempertahankan gambar yang ada. */
+function simpanTampilan(username,t,gambarDraft){
   var target=userByUsername(username);
   if(!target) return false;
   var me=currentUser();
@@ -1327,14 +1466,41 @@ function simpanTampilan(username,t){
     toast("🔒 Tampilan akun lain hanya bisa diatur admin.");
     return false;
   }
-  target.tampilan=normalizeTampilan(t)||tampilanBawaan();
-  target.tampilan.diubahPada=new Date().toISOString();
-  saveAuth();
-  addLog("Pengguna","Tampilan diubah",
-    "Tampilan @"+target.username+" ("+target.nama+") menjadi "+labelTampilan(target.tampilan)+
-    (me.username===target.username?" (diubah sendiri).":" (diatur admin @"+me.username+")."));
-  if(me.username===target.username) terapkanTampilanObj(target.tampilan);
-  return true;
+  var baru=normalizeTampilan(t)||tampilanBawaan();
+  var lama=tampilanPengguna(target);
+  var sekarang=new Date().toISOString();
+  var janji=Promise.resolve();
+  var catatanGambar="";
+  if(gambarDraft&&gambarDraft.blob){
+    baru.latar="gambar"; baru.latarNama=gambarDraft.nama||"gambar-latar.jpg";
+    janji=simpanLatarKeIDB(target.username,gambarDraft.blob,baru.latarNama,sekarang);
+    catatanGambar=" Gambar latar diganti ("+baru.latarNama+").";
+  }else if(gambarDraft==="hapus"){
+    baru.latarNama="";
+    if(baru.latar==="gambar") baru.latar="polos";
+    janji=hapusLatarDariIDB(target.username);
+    catatanGambar=" Gambar latar dihapus.";
+  }else if(baru.latar==="gambar"&&!lama.latarNama){
+    toast("🖼️ Pilih gambar latar dulu, atau ganti pilihan latar ke Polos/Gradasi.");
+    return false;
+  }
+  var terapkanSimpan=function(){
+    baru.diubahPada=sekarang;
+    target.tampilan=baru;
+    saveAuth();
+    addLog("Pengguna","Tampilan diubah",
+      "Tampilan @"+target.username+" ("+target.nama+") menjadi "+labelTampilan(target.tampilan)+
+      (me.username===target.username?" (diubah sendiri).":" (diatur admin @"+me.username+").")+
+      catatanGambar);
+    if(me.username===target.username) terapkanTampilanObj(target.tampilan,target.username);
+    return true;
+  };
+  /* Tanpa perubahan gambar, simpan langsung seperti v1.5.11. */
+  if(!gambarDraft) return terapkanSimpan();
+  return janji.then(terapkanSimpan).catch(function(){
+    toast("⚠️ Gambar latar gagal disimpan di gudang berkas perangkat. Tampilan lama tetap dipakai.");
+    return false;
+  });
 }
 function formTampilan(username){
   var target=userByUsername(username);
@@ -1367,6 +1533,17 @@ function formTampilan(username){
     fld("Kepadatan kartu",'<select id="tampilanKepadatan"><option value="rapat">Rapat</option>'+
       '<option value="lapang">Lapang</option></select>')+
     '</div>'+
+    '<span class="field-label">Gambar latar</span>'+
+    '<div class="form-grid">'+
+    fld("Latar",'<select id="tampilanLatar"><option value="polos">Polos bawaan</option>'+
+      '<option value="gradasi">Gradasi warna tema</option>'+
+      '<option value="gambar">Gambar sendiri</option></select>')+
+    fld("Unggah gambar latar",'<input type="file" id="tampilanLatarFile" accept="image/*">')+
+    fld("Kejelasan gambar",'<input type="range" class="latar-range" id="tampilanLatarOpacity" min="15" max="100" step="5">')+
+    fld("Blur gambar",'<input type="range" class="latar-range" id="tampilanLatarBlur" min="0" max="20" step="1">')+
+    '</div>'+
+    '<p class="latar-status" id="tampilanLatarStatus"></p>'+
+    '<div class="row" style="margin-bottom:14px"><button class="btn btn-sm btn-danger" id="tampilanLatarHapus" type="button">🗑️ Hapus Gambar</button></div>'+
     '<p class="small muted" style="line-height:1.65;margin-bottom:14px">Pilihan langsung terlihat sebagai pratinjau'+
     (sendiri?" di seluruh layar":" di kotak pratinjau di atas")+
     '. Tekan <b>Simpan Tampilan</b> untuk menerapkannya ke akun ini; Batal mengembalikan tampilan sebelumnya.</p>'+
@@ -1378,13 +1555,28 @@ function formTampilan(username){
       elMode=document.getElementById("tampilanMode"),
       elUkuran=document.getElementById("tampilanUkuran"),
       elKepadatan=document.getElementById("tampilanKepadatan"),
-      elPreview=document.getElementById("tampilanPreview");
+      elPreview=document.getElementById("tampilanPreview"),
+      elLatar=document.getElementById("tampilanLatar"),
+      elLatarFile=document.getElementById("tampilanLatarFile"),
+      elLatarOpacity=document.getElementById("tampilanLatarOpacity"),
+      elLatarBlur=document.getElementById("tampilanLatarBlur"),
+      elLatarStatus=document.getElementById("tampilanLatarStatus");
+  var gambarDraft=null; /* {blob,nama,url} baru / "hapus" / null tetap */
+  var urlDraftLama="";
   function gambarPreview(){
     var pas=pasanganAksen(draft), gelap=draft.mode==="gelap";
     var ink=Math.min(rasioKontras("#ffffff",pas.accent),rasioKontras("#ffffff",pas.accent2))>=
             Math.min(rasioKontras("#111111",pas.accent),rasioKontras("#111111",pas.accent2))
             ?"#ffffff":"#111111";
+    var urlGambarDraft=gambarDraft&&gambarDraft.url?gambarDraft.url:"";
     elPreview.style.background=gelap?"#1f262b":"#ffffff";
+    if(draft.latar==="gradasi")
+      elPreview.style.background="linear-gradient(160deg,"+
+        campurWarna(pas.accent2,gelap?"#1f262b":"#ffffff",0.82)+","+(gelap?"#1f262b":"#ffffff")+")";
+    else if(draft.latar==="gambar"&&(urlGambarDraft||latarUrlCache[target.username])){
+      elPreview.style.backgroundImage='url("'+(urlGambarDraft||latarUrlCache[target.username])+'")';
+      elPreview.style.backgroundSize="cover"; elPreview.style.backgroundPosition="center";
+    }else elPreview.style.backgroundImage="none";
     elPreview.style.color=gelap?"#e8ecec":"#1f2a1e";
     elPreview.style.fontSize=draft.ukuran==="kecil"?"13px":draft.ukuran==="besar"?"17px":"15px";
     elPreview.innerHTML=
@@ -1399,9 +1591,22 @@ function formTampilan(username){
     });
     elWarna.value=draft.warna; elMode.value=draft.mode;
     elUkuran.value=draft.ukuran; elKepadatan.value=draft.kepadatan;
+    elLatar.value=draft.latar; elLatarOpacity.value=draft.latarOpacity;
+    elLatarBlur.value=draft.latarBlur;
+    elLatarStatus.textContent=
+      gambarDraft==="hapus"?"Gambar latar akan dihapus saat Simpan Tampilan ditekan.":
+      gambarDraft&&gambarDraft.blob?("Gambar baru siap disimpan: "+gambarDraft.nama+
+        " ("+Math.max(1,Math.round(gambarDraft.blob.size/1024))+" KB sesudah dikompres). Tekan Simpan Tampilan."):
+      draft.latarNama?("Gambar tersimpan: "+draft.latarNama+
+        ". Unggah gambar lain untuk mengganti, atau Hapus Gambar."):
+      "Belum ada gambar latar. Gambar dikompres otomatis dan disimpan di gudang berkas perangkat ini, khusus akun ini.";
     if(sendiri){
       tampilanPratinjau={username:target.username};
-      terapkanTampilanObj(draft);
+      terapkanTampilanObj(draft,target.username,
+        draft.latar==="gambar"
+          ?(gambarDraft&&gambarDraft.url?gambarDraft.url
+            :gambarDraft==="hapus"?"":undefined)
+          :"");
     }
   }
   Array.prototype.forEach.call(document.querySelectorAll("#temaPilih .tema-swatch"),function(b){
@@ -1417,16 +1622,49 @@ function formTampilan(username){
   elMode.addEventListener("change",function(){ draft.mode=elMode.value; gambarPreview(); });
   elUkuran.addEventListener("change",function(){ draft.ukuran=elUkuran.value; gambarPreview(); });
   elKepadatan.addEventListener("change",function(){ draft.kepadatan=elKepadatan.value; gambarPreview(); });
+  elLatar.addEventListener("change",function(){ draft.latar=elLatar.value; gambarPreview(); });
+  elLatarOpacity.addEventListener("input",function(){ draft.latarOpacity=Number(elLatarOpacity.value); gambarPreview(); });
+  elLatarBlur.addEventListener("input",function(){ draft.latarBlur=Number(elLatarBlur.value); gambarPreview(); });
+  elLatarFile.addEventListener("change",function(){
+    var file=elLatarFile.files&&elLatarFile.files[0];
+    if(!file) return;
+    elLatarStatus.textContent="Memproses gambar…";
+    prosesGambarLatar(file).then(function(hasil){
+      elLatarFile.value="";
+      if(!hasil||hasil.error){
+        toast("⚠️ "+((hasil&&hasil.error)||"Gambar gagal diproses."));
+        gambarPreview(); return;
+      }
+      if(urlDraftLama) try{ URL.revokeObjectURL(urlDraftLama); }catch(e){}
+      hasil.url=URL.createObjectURL(hasil.blob);
+      urlDraftLama=hasil.url;
+      gambarDraft=hasil; draft.latar="gambar"; draft.latarNama=hasil.nama;
+      gambarPreview();
+    });
+  });
+  document.getElementById("tampilanLatarHapus").addEventListener("click",function(){
+    gambarDraft="hapus"; draft.latarNama="";
+    if(draft.latar==="gambar") draft.latar="polos";
+    gambarPreview();
+    toast("🗑️ Gambar latar akan dihapus — tekan Simpan Tampilan untuk menerapkannya.");
+  });
   document.getElementById("tampilanReset").addEventListener("click",function(){
-    draft=tampilanBawaan(); gambarPreview();
+    draft=tampilanBawaan(); gambarDraft="hapus"; gambarPreview();
     toast("↩ Tampilan bawaan dipilih — tekan Simpan Tampilan untuk menerapkannya.");
   });
   document.getElementById("tampilanSimpan").addEventListener("click",function(){
-    tampilanPratinjau=null;
-    if(!simpanTampilan(target.username,draft)){ terapkanTampilanAkun(); return; }
-    closeSheet();
-    toast("🎨 Tampilan @"+target.username+" disimpan: "+labelTampilan(target.tampilan)+".");
-    render();
+    var btn=this; btn.disabled=true;
+    var selesaiSimpan=function(ok){
+      btn.disabled=false;
+      tampilanPratinjau=null;
+      if(!ok){ terapkanTampilanAkun(); return; }
+      closeSheet();
+      toast("🎨 Tampilan @"+target.username+" disimpan: "+labelTampilan(target.tampilan)+".");
+      render();
+    };
+    var hasilSimpan=simpanTampilan(target.username,draft,gambarDraft);
+    if(hasilSimpan&&hasilSimpan.then) hasilSimpan.then(selesaiSimpan);
+    else selesaiSimpan(hasilSimpan);
   });
   gambarPreview();
 }
@@ -3591,12 +3829,20 @@ function paketBackup(){
       if(data.days[tgl]) data.days[tgl].lampiranData=dataUrl;
     }).catch(function(){});
   });
+  var tampilanBackup=currentUser()?tampilanPengguna(currentUser()):null;
+  var janjiLatar=(tampilanBackup&&tampilanBackup.latar==="gambar"&&stateUsername)
+    ? ambilLatarDariIDB(stateUsername).then(function(v){
+        return v?blobKeDataUrl(v.blob).catch(function(){ return ""; }):"";
+      })
+    : Promise.resolve("");
   return Promise.all(janji).then(function(){
-    return checksum(JSON.stringify(data));
-  }).then(function(cs){
-    return {app:"daily-activities",nama:"Daily Activities",version:APP_VERSION,
-      pemilik:stateUsername||"",dieksporPada:new Date().toISOString(),checksum:cs,data:data,
-      tampilan:currentUser()?tampilanPengguna(currentUser()):null};
+    return Promise.all([checksum(JSON.stringify(data)),janjiLatar]);
+  }).then(function(hasil){
+    var paket={app:"daily-activities",nama:"Daily Activities",version:APP_VERSION,
+      pemilik:stateUsername||"",dieksporPada:new Date().toISOString(),checksum:hasil[0],data:data,
+      tampilan:tampilanBackup};
+    if(hasil[1]) paket.latarGambar=hasil[1];
+    return paket;
   });
 }
 function viewLainnya(){
@@ -3621,7 +3867,7 @@ function viewLainnya(){
   html+='<div class="card"><h3>💾 Backup Terpadu</h3>'+
     '<p class="small" style="line-height:1.7">Data saat ini: <b>'+esc(ringkasanData(state))+'</b>. '+
     'Backup hanya berisi data akun aktif <b>@'+esc(uLogin?uLogin.username:"")+'</b>: seluruh hari, aktivitas, foto, lampiran hari, kesimpulan, kategori manual, checklist, dan catatan hapus akun ini, dilengkapi checksum SHA-256 untuk memastikan file tidak rusak/berubah. '+
-    'Pengaturan tampilan akun ini ikut file backup; data akun lain, akun, password, sesi, dan log aktivitas <b>tidak</b> ikut. '+
+    'Pengaturan tampilan akun ini ikut file backup, termasuk gambar latar bila ada (file backup jadi lebih besar sesuai ukuran gambarnya); data akun lain, akun, password, sesi, dan log aktivitas <b>tidak</b> ikut. '+
     '<b>Terima Update</b> dari perangkat lain (mis. laptop ↔ HP) memakai file backup yang sama: isinya <b>digabung</b> per aktivitas (yang baru masuk, yang sama diambil terakhir diubah, yang cuma ada di perangkat ini tetap, yang dihapus di file ikut terhapus), bukan menimpa semua.</p>'+
     '<div class="row" style="margin-top:12px">'+
     '<button class="btn btn-primary" data-action="backup-download" type="button">⬇️ Unduh Backup</button>'+
@@ -4153,8 +4399,19 @@ function terapkanGabungan(rencana,sumber,tampilanMasuk){
     var tampilanDiterapkan=false;
     if(tampilanMasuk&&tampilanMasuk.terapkan){
       var uTampil=userByUsername(username);
-      if(uTampil){ uTampil.tampilan=tampilanMasuk.t; saveAuth();
-        terapkanTampilanObj(uTampil.tampilan); tampilanDiterapkan=true; }
+      if(uTampil){
+        var janjiGambar=Promise.resolve();
+        if(tampilanMasuk.t.latar==="gambar"&&tampilanMasuk.gambar)
+          janjiGambar=simpanLatarKeIDB(username,dataUrlKeBlob(tampilanMasuk.gambar),
+            tampilanMasuk.t.latarNama,tampilanMasuk.t.diubahPada);
+        else if(tampilanMasuk.t.latar!=="gambar")
+          janjiGambar=hapusLatarDariIDB(username);
+        janjiGambar.catch(function(){}).then(function(){
+          uTampil.tampilan=tampilanMasuk.t; saveAuth();
+          terapkanTampilanObj(uTampil.tampilan,username);
+        });
+        tampilanDiterapkan=true;
+      }
     }
     muatLampiranHari(username);
     var r=rencana.ringkasan;
@@ -4210,7 +4467,10 @@ function previewRestore(paket,sumber){
       kv("Tampilan akun",tampilanFile
         ?esc(labelTampilan(tampilanFile))+(tampilanAkanTerap
           ?" — lebih baru, ikut diterapkan saat Gabungkan/Timpa"
-          :" — tidak lebih baru dari tampilan akun ini ("+esc(labelTampilan(tampilanKini))+"), Gabungkan mempertahankan tampilan perangkat")
+          :" — tidak lebih baru dari tampilan akun ini ("+esc(labelTampilan(tampilanKini))+"), Gabungkan mempertahankan tampilan perangkat")+
+          (tampilanFile.latar==="gambar"
+            ?(paket.latarGambar?" · gambar latar ikut di file":" · gambar latar tidak ada di file, gambar perangkat dipertahankan")
+            :"")
         :"Tidak ada di file (backup lama) — tampilan akun ini tidak berubah")+
       '</dl>'+
       '<h3 style="font-size:14.5px;margin-top:6px">Hasil gabung</h3>'+
@@ -4226,6 +4486,7 @@ function previewRestore(paket,sumber){
       '</div>'+
       (fileLama?'<p class="small muted" style="line-height:1.6">File ini backup lama (belum ada catatan hapus/penanda gabung): tidak ada data yang dihapus dari file ini, dan isi yang berbeda tanpa jam ubah tidak menimpa data perangkat.</p>':"")+
       (paket.lampiranTidakIkut?'<p class="small muted" style="line-height:1.6">Snapshot ini tanpa berkas lampiran hari (terlalu besar untuk snapshot lokal). <b>Gabungkan Data</b> aman; <b>Timpa Semua</b> akan menghilangkan lampiran hari di perangkat ini.</p>':"")+
+      (paket.latarTidakIkut?'<p class="small muted" style="line-height:1.6">Snapshot ini tanpa berkas gambar latar (terlalu besar untuk snapshot lokal); gambar latar di perangkat ini dipertahankan.</p>':"")+
       daftarHTML+
       '<div class="row"><button class="btn btn-primary" id="gabungOk" type="button">🔀 Gabungkan Data</button>'+
       '<button class="btn btn-danger" id="timpaOk" type="button">Timpa Semua (cara lama)</button>'+
@@ -4233,7 +4494,8 @@ function previewRestore(paket,sumber){
     bindActions(document.getElementById("sheet"));
     document.getElementById("gabungOk").addEventListener("click",function(){
       terapkanGabungan(rencana,sumber,
-        tampilanFile?{t:tampilanFile,terapkan:tampilanAkanTerap}:null);
+        tampilanFile?{t:tampilanFile,terapkan:tampilanAkanTerap,
+          gambar:(paket.latarGambar&&/^data:image\//.test(paket.latarGambar))?paket.latarGambar:""}:null);
     });
     document.getElementById("timpaOk").addEventListener("click",function(){
       if(!wajibEdit("mengimpor/memulihkan backup")) return;
@@ -4247,8 +4509,18 @@ function previewRestore(paket,sumber){
           state=data; if(!save()) return; closeSheet();
           if(tampilanFile){
             var uTimpa=currentUser();
-            if(uTimpa){ uTimpa.tampilan=tampilanFile; saveAuth();
-              terapkanTampilanObj(uTimpa.tampilan); }
+            if(uTimpa){
+              var janjiTimpa=Promise.resolve();
+              if(tampilanFile.latar==="gambar"&&paket.latarGambar&&/^data:image\//.test(paket.latarGambar))
+                janjiTimpa=simpanLatarKeIDB(stateUsername,dataUrlKeBlob(paket.latarGambar),
+                  tampilanFile.latarNama,tampilanFile.diubahPada);
+              else if(tampilanFile.latar!=="gambar")
+                janjiTimpa=hapusLatarDariIDB(stateUsername);
+              janjiTimpa.catch(function(){}).then(function(){
+                uTimpa.tampilan=tampilanFile; saveAuth();
+                terapkanTampilanObj(uTimpa.tampilan,stateUsername);
+              });
+            }
           }
           hapusSemuaLampiranUser(stateUsername).then(function(){
             muatLampiranHari(stateUsername);
@@ -4797,6 +5069,7 @@ function handleAction(b){
             delete paket.data.days[tgl].lampiranData; tanpaLampiran=true;
           }
         });
+        if(paket.latarGambar){ delete paket.latarGambar; paket.latarTidakIkut=true; }
         if(tanpaLampiran){
           paket.lampiranTidakIkut=true;
           janji=checksum(JSON.stringify(paket.data)).then(function(cs){
@@ -4894,6 +5167,7 @@ function handleAction(b){
           localStorage.removeItem(kunciSnapUntuk(u.username));
         }catch(e){}
         hapusSemuaLampiranUser(u.username);
+        hapusLatarDariIDB(u.username);
         addLog("Pengguna","Pengguna dihapus","ID @"+u.username+" ("+u.nama+") beserta data pribadinya dihapus admin.");
         toast("🗑️ Pengguna @"+u.username+" dihapus."); render();
       });
