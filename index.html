@@ -343,7 +343,7 @@ aside.side{display:none}
    log sama sekali, pencatatan log tetap jalan. Real kosong: pertama dibuka tanpa data contoh sama
    sekali. Semua data lokal di perangkat (localStorage), offline
    penuh tanpa CDN/font eksternal. */
-var APP_VERSION = "1.5.9";
+var APP_VERSION = "1.5.10";
 var LS_KEY = "daily-activities-v1";
 var LS_SNAP = "daily-activities-snapshots-v1";
 /* Pola kunci data per akun. Admin = kunci lama persis (data lama
@@ -381,7 +381,7 @@ var CHECKLIST_DEF = [
   ["kamera","Kamera foto bukti","Ambil foto langsung dari kamera HP pada form aktivitas."],
   ["galeri","Foto dari galeri","Pilih foto yang sudah ada di galeri HP."],
   ["selesai-hari","Selesaikan hari & buka kunci","Selesaikan hari sampai terkunci, lalu buka kunci lagi."],
-  ["tindak","Tindak lanjut","Selesaikan satu tugas di tab Tindak Lanjut: tugas tercoret bertanggal selesai dan tidak membuat aktivitas baru hari ini; coba juga tambah tugas langsung, filter, dan Buka Lagi."],
+  ["tindak","Tindak lanjut","Selesaikan satu tugas di tab Tindak Lanjut: tugas tercoret bertanggal selesai dan tidak membuat aktivitas baru hari ini; coba juga tambah tugas langsung, ubah status Belum/Berjalan/Selesai/Dibatalkan, filter, Buka Lagi, dan Bersihkan Kartu Tindak Lanjut Lama bila tombolnya muncul (kartu lama hilang, tugasnya tetap)."],
   ["kalender","Kalender & pencarian","Klik tanggal di kalender, lalu cari kegiatan dengan kata kunci. Warna tanggal: merah hari libur, biru Daily Report, hijau terisi kegiatan lain, abu belum diisi."],
   ["autosave","Data tersimpan","Tutup lalu buka lagi aplikasi, data terakhir tetap ada."],
   ["pdf","Laporan PDF (cetak)","Unduh/cetak laporan harian PDF dan buka hasilnya."],
@@ -560,8 +560,11 @@ function normalizeState(s){
         var ma2=waktuMs(a.diubahPada), mt2=waktuMs(ada.diubahPada);
         if(ma2!==null&&(mt2===null||ma2>mt2)){
           ada.isi=a.tindakLanjut; ada.target=a.tindakTarget||"";
-          ada.selesai=!!a.tindakSelesai;
-          ada.selesaiTgl=a.tindakSelesai?(a.tindakSelesaiTgl||""):"";
+          if(a.tindakSelesai){ ada.status="Selesai"; ada.selesai=true;
+            ada.selesaiTgl=a.tindakSelesaiTgl||""; ada.batalTgl=""; }
+          else if(ada.status==="Selesai"){ ada.status="Belum"; ada.selesai=false; ada.selesaiTgl=""; }
+          /* Berjalan/Dibatalkan dari daftar tugas dipertahankan:
+             kegiatan asal tidak mengenal status itu. */
           ada.diubahPada=a.diubahPada; ada.updatedAt=a.diubahPada;
         }
         return; }
@@ -572,7 +575,8 @@ function normalizeState(s){
         delete perTugasHapus[id];
       }
       perTugas[id]={id:id,isi:a.tindakLanjut,target:a.tindakTarget||"",
-        selesai:!!a.tindakSelesai,selesaiTgl:a.tindakSelesai?(a.tindakSelesaiTgl||""):"",
+        status:a.tindakSelesai?"Selesai":"Belum",
+        selesai:!!a.tindakSelesai,selesaiTgl:a.tindakSelesai?(a.tindakSelesaiTgl||""):"",batalTgl:"",
         asalId:a.id,asalNama:a.nama,asalTgl:tgl,
         dibuatPada:a.dibuatPada||a.diubahPada||"",diubahPada:a.diubahPada||"",
         updatedAt:a.diubahPada||""};
@@ -585,8 +589,20 @@ function normalizeState(s){
 function normalizeTugas(t){
   if(!t||typeof t!=="object"||!str(t.id)||!str(t.isi).trim()) return null;
   var diubah=waktuTerbaru(str(t.diubahPada),str(t.updatedAt));
+  /* Status tugas (v1.5.10): Belum/Berjalan/Selesai/Dibatalkan.
+     Tugas lama tanpa status = Selesai bila selesai, selain itu
+     Belum. Field selesai tetap dicerminkan dari status. */
+  var status=["Belum","Berjalan","Selesai","Dibatalkan"].indexOf(t.status)>=0
+    ?t.status:(t.selesai?"Selesai":"Belum");
+  /* File lama bisa hanya mengubah boolean selesai tanpa status:
+     bila konflik, boolean lama yang menang (Dibatalkan tetap). */
+  if(!!t.selesai!==(status==="Selesai"))
+    status=t.selesai?"Selesai":(status==="Dibatalkan"?"Dibatalkan":"Belum");
   return {id:str(t.id),isi:str(t.isi),target:validISODate(t.target)?t.target:"",
-    selesai:!!t.selesai,selesaiTgl:(t.selesai&&validISODate(t.selesaiTgl))?t.selesaiTgl:"",
+    status:status,
+    selesai:status==="Selesai",
+    selesaiTgl:(status==="Selesai"&&validISODate(t.selesaiTgl))?t.selesaiTgl:"",
+    batalTgl:(status==="Dibatalkan"&&validISODate(t.batalTgl))?t.batalTgl:"",
     asalId:str(t.asalId),asalNama:str(t.asalNama),
     asalTgl:validISODate(t.asalTgl)?t.asalTgl:"",
     dibuatPada:str(t.dibuatPada),diubahPada:diubah,updatedAt:diubah};
@@ -804,14 +820,27 @@ function daftarKategori(){
    tanggal terlewat 3 Nov-20 Dec 2026 tidak masuk daftar (aturan
    lama tetap); tugas manual dan dari kegiatan 21 Dec 2026 ke atas
    masuk. Menyelesaikan tugas TIDAK membuat aktivitas baru. */
+function statusDasarTugas(t){
+  return ["Belum","Berjalan","Selesai","Dibatalkan"].indexOf(t.status)>=0
+    ?t.status:(t.selesai?"Selesai":"Belum");
+}
+function tugasTerlambat(t){
+  var st=statusDasarTugas(t);
+  return (st==="Belum"||st==="Berjalan")&&!!t.target&&t.target<todayISO();
+}
 function statusTugas(t){
-  if(t.selesai) return "Selesai";
-  if(t.target&&t.target<todayISO()) return "Terlambat";
-  return "Belum";
+  var st=statusDasarTugas(t);
+  if(st==="Selesai"||st==="Dibatalkan") return st;
+  if(tugasTerlambat(t)) return "Terlambat";
+  return st;
+}
+function tugasBelumTuntasSatu(t){
+  var st=statusDasarTugas(t);
+  return st==="Belum"||st==="Berjalan";
 }
 function urutTugas(list){
   return list.slice().sort(function(x,y){
-    var sx=x.selesai?1:0, sy=y.selesai?1:0;
+    var sx=tugasBelumTuntasSatu(x)?0:1, sy=tugasBelumTuntasSatu(y)?0:1;
     if(sx!==sy) return sx-sy;
     var tx=x.target||"9999-12-31", ty=y.target||"9999-12-31";
     if(tx!==ty) return tx.localeCompare(ty);
@@ -839,7 +868,8 @@ function daftarTugas(){
         if(mt!==null&&(ma===null||mt>=ma)) return;
       }
       state.tugas.push({id:id,isi:a.tindakLanjut,target:a.tindakTarget||"",
-        selesai:!!a.tindakSelesai,selesaiTgl:a.tindakSelesai?(a.tindakSelesaiTgl||""):"",
+        status:a.tindakSelesai?"Selesai":"Belum",
+        selesai:!!a.tindakSelesai,selesaiTgl:a.tindakSelesai?(a.tindakSelesaiTgl||""):"",batalTgl:"",
         asalId:a.id,asalNama:a.nama,asalTgl:tgl,
         dibuatPada:a.dibuatPada||a.diubahPada||"",diubahPada:a.diubahPada||"",
         updatedAt:a.diubahPada||""});
@@ -849,7 +879,7 @@ function daftarTugas(){
   return urutTugas(state.tugas);
 }
 function tindakBelumTuntas(){
-  return daftarTugas().filter(function(t){ return !t.selesai; });
+  return daftarTugas().filter(tugasBelumTuntasSatu);
 }
 function cariTugas(id){
   return (state.tugas||[]).filter(function(t){ return t.id===id; })[0]||null;
@@ -862,7 +892,10 @@ function cerminTugasKeAsal(t){
     (state.days[tgl].aktivitas||[]).forEach(function(a){
       if(a.id!==t.asalId) return;
       a.tindakLanjut=t.isi; a.tindakTarget=t.target||"";
-      a.tindakSelesai=!!t.selesai; a.tindakSelesaiTgl=t.selesai?(t.selesaiTgl||""):"";
+      /* Berjalan/Dibatalkan tidak menandai tindak lanjut kegiatan
+         sebagai selesai dan tidak membuat kegiatan baru. */
+      a.tindakSelesai=statusDasarTugas(t)==="Selesai";
+      a.tindakSelesaiTgl=a.tindakSelesai?(t.selesaiTgl||""):"";
     });
   });
 }
@@ -880,14 +913,95 @@ function sinkronTugasDariAktivitas(a,tgl){
     t.isi=a.tindakLanjut; t.target=a.tindakTarget||"";
     t.asalId=a.id; t.asalNama=a.nama; t.asalTgl=tgl;
     t.diubahPada=sekarang; t.updatedAt=sekarang;
-    a.tindakSelesai=!!t.selesai; a.tindakSelesaiTgl=t.selesai?(t.selesaiTgl||""):"";
+    a.tindakSelesai=statusDasarTugas(t)==="Selesai";
+    a.tindakSelesaiTgl=a.tindakSelesai?(t.selesaiTgl||""):"";
   }else{
     state.tugasTerhapus=(state.tugasTerhapus||[]).filter(function(x){ return x.id!==id; });
     state.tugas.push({id:id,isi:a.tindakLanjut,target:a.tindakTarget||"",
-      selesai:!!a.tindakSelesai,selesaiTgl:a.tindakSelesai?(a.tindakSelesaiTgl||""):"",
+      status:a.tindakSelesai?"Selesai":"Belum",
+      selesai:!!a.tindakSelesai,selesaiTgl:a.tindakSelesai?(a.tindakSelesaiTgl||""):"",batalTgl:"",
       asalId:a.id,asalNama:a.nama,asalTgl:tgl,
       dibuatPada:sekarang,diubahPada:sekarang,updatedAt:sekarang});
   }
+}
+/* Kartu tindak lanjut cara lama (sebelum v1.5.9): menyelesaikan
+   tindak lanjut dulu membuat kartu kegiatan "Tindak lanjut: ..."
+   kategori Komunikasi & Follow-up dengan hasil berpola
+   'Tindak lanjut dari <tgl> (kegiatan "<nama asal>") selesai.'.
+   Deteksi SENGAJA ketat dan wajib ada tugas pasangannya di daftar
+   (isi tugas = nama kartu tanpa awalan, asal nama+tanggal cocok
+   dengan hasil kartu) supaya kegiatan Komunikasi & Follow-up asli
+   yang dibuat manual tidak pernah ikut terhapus. Bila pola cocok
+   tapi pasangan tidak ditemukan, kartu dilewati, bukan dihapus. */
+function polaKartuTindakLama(a){
+  if(!a||a.kategori!=="Komunikasi & Follow-up") return null;
+  var nama=str(a.nama), awalan="Tindak lanjut: ";
+  if(nama.indexOf(awalan)!==0) return null;
+  var isi=nama.slice(awalan.length).trim();
+  if(!isi) return null;
+  var m=/^Tindak lanjut dari (.+?) \(kegiatan "([\s\S]*)"\) selesai\.$/.exec(str(a.hasil).trim());
+  if(!m) return null;
+  return {isi:isi,tglAsalLabel:m[1].trim(),namaAsal:m[2]};
+}
+function pasanganTugasKartuLama(a){
+  var pola=polaKartuTindakLama(a);
+  if(!pola) return null;
+  var cocok=(state.tugas||[]).filter(function(t){
+    return t.isi===pola.isi&&t.asalNama===pola.namaAsal&&
+      t.asalTgl&&fmtTglSingkat(t.asalTgl)===pola.tglAsalLabel;
+  });
+  return cocok.length?cocok[0]:null;
+}
+function kartuTindakLama(){
+  /* Semua kartu pola lama di semua tanggal: yang berpasangan siap
+     dibersihkan (kecuali hari terkunci), yang tanpa pasangan
+     dilaporkan dilewati. */
+  daftarTugas();
+  var siap=[], tanpaPasangan=[];
+  Object.keys(state.days||{}).sort().forEach(function(tgl){
+    var d=state.days[tgl];
+    (d.aktivitas||[]).forEach(function(a){
+      if(!polaKartuTindakLama(a)) return;
+      var t=pasanganTugasKartuLama(a);
+      if(t) siap.push({tgl:tgl,a:a,tugas:t,terkunci:!!d.terkunci});
+      else tanpaPasangan.push({tgl:tgl,a:a,terkunci:!!d.terkunci});
+    });
+  });
+  return {siap:siap,tanpaPasangan:tanpaPasangan};
+}
+function bersihkanKartuTindakLama(){
+  if(!wajibEdit("membersihkan kartu tindak lanjut lama")) return;
+  var temuan=kartuTindakLama();
+  var bisa=temuan.siap.filter(function(x){ return !x.terkunci; });
+  var terkunci=temuan.siap.length-bisa.length;
+  if(!temuan.siap.length){ toast("Tidak ada kartu tindak lanjut lama yang berpasangan dengan tugas."); render(); return; }
+  var rincian=bisa.length+" kartu hasil cara lama akan dihapus dari timeline. "+
+    "Tugasnya tetap ada di daftar tindak lanjut dengan statusnya (yang Selesai tetap Selesai, bisa Buka Lagi).";
+  if(terkunci) rincian+=" "+terkunci+" kartu di hari terkunci dilewati.";
+  if(temuan.tanpaPasangan.length) rincian+=" "+temuan.tanpaPasangan.length+
+    " kartu berpola lama tanpa tugas pasangan dilewati (tidak dihapus).";
+  confirmSheet("Bersihkan kartu tindak lanjut lama?",esc(rincian),
+    "Ya, Bersihkan",function(){
+      if(!wajibEdit("membersihkan kartu tindak lanjut lama")) return;
+      var ulang=kartuTindakLama();
+      var hapus=ulang.siap.filter(function(x){ return !x.terkunci; });
+      var lewatTerkunci=ulang.siap.length-hapus.length;
+      hapus.forEach(function(x){
+        catatTerhapus(x.a,x.tgl);
+        var d=state.days[x.tgl];
+        if(d) d.aktivitas=d.aktivitas.filter(function(y){ return y.id!==x.a.id; });
+      });
+      if(hapus.length&&!save()){ render(); return; }
+      var lewat=[];
+      if(lewatTerkunci) lewat.push(lewatTerkunci+" di hari terkunci");
+      if(ulang.tanpaPasangan.length) lewat.push(ulang.tanpaPasangan.length+" tanpa tugas pasangan");
+      addLog("Data","Kartu tindak lanjut lama dibersihkan",
+        hapus.length+" kartu cara lama dihapus dari timeline; tugasnya tetap di daftar tindak lanjut."+
+        (lewat.length?" Dilewati: "+lewat.join(", ")+".":""));
+      toast("🧹 "+hapus.length+" kartu lama dibersihkan, tugasnya tetap."+
+        (lewat.length?" Dilewati "+lewat.join(" dan ")+".":""));
+      render();
+    });
 }
 function lokasiSaran(){
   var seen={}, out=[];
@@ -915,7 +1029,7 @@ function hitungData(s){
     akt+=d.aktivitas.length;
     foto+=d.aktivitas.filter(function(a){return a.foto;}).length;
   });
-  tindak=(s.tugas||[]).filter(function(t){return t&&!t.selesai;}).length;
+  tindak=(s.tugas||[]).filter(function(t){return t&&tugasBelumTuntasSatu(t);}).length;
   return {hari:hari,aktivitas:akt,foto:foto,tindakBelum:tindak,kategoriCustom:(s.kategoriCustom||[]).length};
 }
 var toastTimer=null;
@@ -1777,7 +1891,7 @@ function ringkasanHari(tgl){
     tertunda:acts.filter(function(a){return a.status==="Tertunda";}).length,
     kendala:acts.filter(function(a){return a.kendala.trim();}),
     tindak:acts.filter(function(a){ if(!a.tindakLanjut.trim()) return false;
-      var t=cariTugas("tgs-"+a.id); return t?!t.selesai:!a.tindakSelesai; })
+      var t=cariTugas("tgs-"+a.id); return t?tugasBelumTuntasSatu(t):!a.tindakSelesai; })
   };
 }
 function viewSelesaikanHari(){
@@ -1883,21 +1997,32 @@ function hasilCariHTML(){
 /* ================= TINDAK LANJUT: DAFTAR TUGAS ================= */
 function viewTindakLanjut(){
   var semua=daftarTugas();
-  var belum=semua.filter(function(t){ return !t.selesai; }).length;
-  var terlambat=semua.filter(function(t){ return statusTugas(t)==="Terlambat"; }).length;
-  var selesaiN=semua.filter(function(t){ return t.selesai; }).length;
+  var belum=semua.filter(function(t){ return statusDasarTugas(t)==="Belum"; }).length;
+  var berjalan=semua.filter(function(t){ return statusDasarTugas(t)==="Berjalan"; }).length;
+  var terlambat=semua.filter(tugasTerlambat).length;
+  var selesaiN=semua.filter(function(t){ return statusDasarTugas(t)==="Selesai"; }).length;
+  var batalN=semua.filter(function(t){ return statusDasarTugas(t)==="Dibatalkan"; }).length;
   var list=semua.filter(function(t){
-    if(tindakFilter==="Belum") return !t.selesai;
-    if(tindakFilter==="Terlambat") return statusTugas(t)==="Terlambat";
-    if(tindakFilter==="Selesai") return t.selesai;
+    if(tindakFilter==="Terlambat") return tugasTerlambat(t);
+    if(["Belum","Berjalan","Selesai","Dibatalkan"].indexOf(tindakFilter)>=0)
+      return statusDasarTugas(t)===tindakFilter;
     return true;
   });
   var html='<h2 class="view-title">Tindak Lanjut</h2>'+
     '<p class="view-sub">Daftar tugas yang harus dikerjakan, urut target terdekat. '+
-    'Tekan Selesaikan bila sudah kelar: tugas dicoret dan bertanggal selesai di sini, '+
-    'tidak membuat aktivitas baru. Tindak lanjut dari isian tanggal terlewat 3 Nov–20 Des 2026 tidak masuk daftar ini.</p>';
-  html+='<div class="chips">'+["Semua","Belum","Terlambat","Selesai"].map(function(f){
-      var n=f==="Semua"?semua.length:f==="Belum"?belum:f==="Terlambat"?terlambat:selesaiN;
+    'Ubah status tiap tugas: Belum, Berjalan, Selesai, atau Dibatalkan. '+
+    'Selesai/Dibatalkan dicoret dan bertanggal di sini, tidak membuat aktivitas baru. '+
+    'Tindak lanjut dari isian tanggal terlewat 3 Nov–20 Des 2026 tidak masuk daftar ini.</p>';
+  var kartuLama=kartuTindakLama();
+  if(kartuLama.siap.length&&bisaEdit()){
+    html+='<div class="card" style="margin-bottom:12px"><h3>🧹 Kartu Tindak Lanjut Lama ('+kartuLama.siap.length+')</h3>'+
+      '<p class="small">Ada '+kartuLama.siap.length+' kartu kegiatan hasil cara lama di timeline. '+
+      'Bersihkan kartunya saja: tugasnya tetap ada di daftar ini dengan statusnya, bisa Buka Lagi.</p>'+
+      '<div class="actions"><button class="btn btn-sm btn-primary" data-action="tindak-bersihkan-lama" type="button" style="min-height:44px">🧹 Bersihkan Kartu Tindak Lanjut Lama ('+kartuLama.siap.length+')</button></div></div>';
+  }
+  html+='<div class="chips">'+["Semua","Belum","Berjalan","Terlambat","Selesai","Dibatalkan"].map(function(f){
+      var n=f==="Semua"?semua.length:f==="Belum"?belum:f==="Berjalan"?berjalan
+        :f==="Terlambat"?terlambat:f==="Selesai"?selesaiN:batalN;
       return '<button type="button" class="chip'+(tindakFilter===f?" on":"")+
         '" data-action="tindak-filter" data-filter="'+f+'">'+f+' ('+n+')</button>';
     }).join("")+
@@ -1911,23 +2036,29 @@ function viewTindakLanjut(){
   }
   html+='<div class="card"><h3>⏭️ Daftar Tugas ('+list.length+')</h3>'+
     list.map(function(t){
-      var st=statusTugas(t);
+      var st=statusDasarTugas(t), lambat=tugasTerlambat(t);
       var pill=st==="Selesai"
         ? '<span class="pill pill-green">✓ Selesai'+(t.selesaiTgl?" · "+esc(fmtTglSingkat(t.selesaiTgl)):"")+'</span>'
-        : st==="Terlambat"
-          ? '<span class="pill pill-red">Terlambat · target '+esc(fmtTglSingkat(t.target))+'</span>'
-          : t.target
-            ? '<span class="pill pill-amber">Belum · target '+esc(fmtTglSingkat(t.target))+'</span>'
-            : '<span class="pill pill-grey">Belum · tanpa target</span>';
+        : st==="Dibatalkan"
+          ? '<span class="pill pill-grey">Dibatalkan'+(t.batalTgl?" · "+esc(fmtTglSingkat(t.batalTgl)):"")+'</span>'
+          : lambat
+            ? '<span class="pill pill-red">'+st+' · Terlambat · target '+esc(fmtTglSingkat(t.target))+'</span>'
+            : st==="Berjalan"
+              ? '<span class="pill pill-amber">▶ Berjalan'+(t.target?" · target "+esc(fmtTglSingkat(t.target)):"")+'</span>'
+              : t.target
+                ? '<span class="pill pill-grey">Belum · target '+esc(fmtTglSingkat(t.target))+'</span>'
+                : '<span class="pill pill-grey">Belum · tanpa target</span>';
       var asal=t.asalId
         ? 'Dari '+esc(fmtTgl(t.asalTgl))+' · kegiatan "'+esc(t.asalNama)+'"'
         : 'Ditambah langsung di daftar tugas'+(t.dibuatPada?" · "+esc(fmtWaktu(t.dibuatPada)):"");
-      return '<div class="item'+(t.selesai?" tugas-selesai":"")+'"><div class="row">'+
+      return '<div class="item'+((st==="Selesai"||st==="Dibatalkan")?" tugas-selesai":"")+'"><div class="row">'+
         '<h4 style="flex:1;min-width:190px">'+esc(t.isi)+'</h4>'+pill+'</div>'+
         '<div class="meta">'+asal+'</div>'+
         '<div class="actions">'+
-        (bisaEdit()&&!t.selesai?'<button class="btn btn-sm btn-primary" data-action="tugas-selesai" data-id="'+esc(t.id)+'" type="button">✓ Selesaikan</button>':"")+
-        (bisaEdit()&&t.selesai?'<button class="btn btn-sm" data-action="tugas-buka" data-id="'+esc(t.id)+'" type="button">↩ Buka Lagi</button>':"")+
+        (bisaEdit()&&st==="Belum"?'<button class="btn btn-sm" data-action="tugas-berjalan" data-id="'+esc(t.id)+'" type="button">▶ Mulai / Berjalan</button>':"")+
+        (bisaEdit()&&(st==="Belum"||st==="Berjalan")?'<button class="btn btn-sm btn-primary" data-action="tugas-selesai" data-id="'+esc(t.id)+'" type="button">✓ Selesaikan</button>':"")+
+        (bisaEdit()&&(st==="Belum"||st==="Berjalan")?'<button class="btn btn-sm" data-action="tugas-batal" data-id="'+esc(t.id)+'" type="button">Batalkan Tugas</button>':"")+
+        (bisaEdit()&&(st==="Selesai"||st==="Dibatalkan")?'<button class="btn btn-sm" data-action="tugas-buka" data-id="'+esc(t.id)+'" type="button">↩ Buka Lagi</button>':"")+
         (bisaEdit()?'<button class="btn btn-sm" data-action="tugas-edit" data-id="'+esc(t.id)+'" type="button">✏️ Edit</button>':"")+
         (t.asalId&&t.asalTgl?'<button class="btn btn-sm" data-action="kal-klik" data-tgl="'+t.asalTgl+'" type="button">Lihat Asalnya</button>':"")+
         (bisaKelola()?'<button class="btn btn-sm btn-danger" data-action="tugas-hapus" data-id="'+esc(t.id)+'" type="button">🗑️ Hapus</button>':"")+
@@ -1963,7 +2094,7 @@ function formTugasSheet(t){
       toast("✅ Tugas disimpan.");
     }else{
       state.tugas.push({id:"tgs-manual-"+uid(),isi:isi,target:target||"",
-        selesai:false,selesaiTgl:"",asalId:"",asalNama:"",asalTgl:"",
+        status:"Belum",selesai:false,selesaiTgl:"",batalTgl:"",asalId:"",asalNama:"",asalTgl:"",
         dibuatPada:sekarang,diubahPada:sekarang,updatedAt:sekarang});
       if(!save()){ render(); return; }
       addLog("Data","Tugas tindak lanjut ditambah",'"'+isi+'"'+(target?" · target "+fmtTglSingkat(target):"")+".");
@@ -3596,7 +3727,7 @@ function bangunGabungan(masuk){
   (dev.tugasTerhapus||[]).forEach(function(t){ tombTugasDev[t.id]=t; });
   (masuk.tugasTerhapus||[]).forEach(function(t){ tombTugasFile[t.id]=t; });
   function isiTugas(t){
-    return JSON.stringify([t.isi,t.target,t.selesai,t.selesaiTgl,t.asalId,t.asalNama,t.asalTgl]);
+    return JSON.stringify([t.isi,t.target,statusDasarTugas(t),t.selesai,t.selesaiTgl,t.batalTgl||"",t.asalId,t.asalNama,t.asalTgl]);
   }
   merged.tugas=[];
   Object.keys(tugasFile).forEach(function(id){
@@ -3692,8 +3823,11 @@ function bangunGabungan(masuk){
         var maG=waktuMs(a.diubahPada), mtG=waktuMs(adaG.diubahPada);
         if(maG!==null&&(mtG===null||maG>mtG)){
           adaG.isi=a.tindakLanjut; adaG.target=a.tindakTarget||"";
-          adaG.selesai=!!a.tindakSelesai;
-          adaG.selesaiTgl=a.tindakSelesai?(a.tindakSelesaiTgl||""):"";
+          if(a.tindakSelesai){ adaG.status="Selesai"; adaG.selesai=true;
+            adaG.selesaiTgl=a.tindakSelesaiTgl||""; adaG.batalTgl=""; }
+          else if(statusDasarTugas(adaG)==="Selesai"){
+            adaG.status="Belum"; adaG.selesai=false; adaG.selesaiTgl=""; }
+          /* Berjalan/Dibatalkan dipertahankan saat gabung. */
           adaG.diubahPada=a.diubahPada; adaG.updatedAt=a.diubahPada;
         }
         return; }
@@ -3703,7 +3837,8 @@ function bangunGabungan(masuk){
         if(mt!==null&&(ma===null||mt>=ma)) return;
       }
       var baru={id:id,isi:a.tindakLanjut,target:a.tindakTarget||"",
-        selesai:!!a.tindakSelesai,selesaiTgl:a.tindakSelesai?(a.tindakSelesaiTgl||""):"",
+        status:a.tindakSelesai?"Selesai":"Belum",
+        selesai:!!a.tindakSelesai,selesaiTgl:a.tindakSelesai?(a.tindakSelesaiTgl||""):"",batalTgl:"",
         asalId:a.id,asalNama:a.nama,asalTgl:tgl,
         dibuatPada:a.dibuatPada||a.diubahPada||"",diubahPada:a.diubahPada||"",
         updatedAt:a.diubahPada||""};
@@ -4150,14 +4285,20 @@ function handleAction(b){
     var d=getDay(tglAktif);
     var a=d?d.aktivitas.filter(function(x){return x.id===id;})[0]:null;
     if(!a) return;
+    var kartuLamaIni=!!polaKartuTindakLama(a);
     confirmSheet("Hapus aktivitas ini?",
-      '"'+esc(a.nama)+'" ('+esc(fmtJam(a))+') pada '+esc(fmtTglSingkat(tglAktif))+' akan dihapus dari perangkat ini. Penghapusan tercatat, jadi saat Terima Update gabung aktivitas ini ikut terhapus di perangkat lain dan tidak muncul lagi dari backup lama.',
+      '"'+esc(a.nama)+'" ('+esc(fmtJam(a))+') pada '+esc(fmtTglSingkat(tglAktif))+' akan dihapus dari perangkat ini. Penghapusan tercatat, jadi saat Terima Update gabung aktivitas ini ikut terhapus di perangkat lain dan tidak muncul lagi dari backup lama.'+
+      (kartuLamaIni?' Ini kartu tindak lanjut cara lama: tugasnya di daftar tindak lanjut TIDAK ikut terhapus.':''),
       "Ya, Hapus",function(){
         if(!wajibAdmin("menghapus aktivitas")) return;
         catatTerhapus(a,tglAktif);
-        var tAsal=cariTugas("tgs-"+id);
-        if(tAsal){ catatTugasTerhapus(tAsal);
-          state.tugas=state.tugas.filter(function(x){ return x.id!==tAsal.id; }); }
+        /* Kartu hasil tindak lanjut cara lama: menghapus kartunya
+           tidak pernah menghapus tugas pasangannya. */
+        if(!kartuLamaIni){
+          var tAsal=cariTugas("tgs-"+id);
+          if(tAsal){ catatTugasTerhapus(tAsal);
+            state.tugas=state.tugas.filter(function(x){ return x.id!==tAsal.id; }); }
+        }
         d.aktivitas=d.aktivitas.filter(function(x){return x.id!==id;});
         save();
         addLog("Data","Aktivitas dihapus",fmtTglSingkat(tglAktif)+" · "+a.nama);
@@ -4198,30 +4339,70 @@ function handleAction(b){
   }
   else if(act==="kal-klik"){ tglAktif=b.getAttribute("data-tgl"); go("hariIni"); }
   else if(act==="tindak-filter"){ tindakFilter=b.getAttribute("data-filter")||"Semua"; render(); }
+  else if(act==="tindak-bersihkan-lama") bersihkanKartuTindakLama();
   else if(act==="tugas-tambah") formTugasSheet(null);
   else if(act==="tugas-edit"){ var tEdit=cariTugas(id); if(tEdit) formTugasSheet(tEdit); }
+  else if(act==="tugas-berjalan"){
+    if(!wajibEdit("mengubah status tugas tindak lanjut")) return;
+    var tJalan=cariTugas(id);
+    if(!tJalan||statusDasarTugas(tJalan)!=="Belum") return;
+    var sekarangJ=new Date().toISOString();
+    tJalan.status="Berjalan"; tJalan.selesai=false; tJalan.selesaiTgl=""; tJalan.batalTgl="";
+    tJalan.diubahPada=sekarangJ; tJalan.updatedAt=sekarangJ;
+    cerminTugasKeAsal(tJalan);
+    if(!save()){ render(); return; }
+    addLog("Data","Status tugas tindak lanjut: Berjalan",
+      '"'+tJalan.isi+'" mulai dikerjakan (Berjalan). Tidak membuat aktivitas baru.');
+    toast("▶ Tugas berjalan.");
+    render();
+  }
+  else if(act==="tugas-batal"){
+    if(!wajibEdit("membatalkan tugas tindak lanjut")) return;
+    var tBatal=cariTugas(id);
+    if(!tBatal||!tugasBelumTuntasSatu(tBatal)) return;
+    confirmSheet("Batalkan tugas ini?",
+      '"'+esc(tBatal.isi)+'" ditandai Dibatalkan bertanggal hari ini dan dicoret di daftar. '+
+      'Tugasnya tidak dihapus dan bisa Buka Lagi kapan pun. Tidak membuat aktivitas baru.',
+      "Ya, Batalkan Tugas",function(){
+        if(!wajibEdit("membatalkan tugas tindak lanjut")) return;
+        var sekarangX=new Date().toISOString();
+        tBatal.status="Dibatalkan"; tBatal.selesai=false; tBatal.selesaiTgl="";
+        tBatal.batalTgl=todayISO();
+        tBatal.diubahPada=sekarangX; tBatal.updatedAt=sekarangX;
+        cerminTugasKeAsal(tBatal);
+        if(!save()){ render(); return; }
+        addLog("Data","Status tugas tindak lanjut: Dibatalkan",
+          '"'+tBatal.isi+'" dibatalkan '+fmtTglSingkat(tBatal.batalTgl)+". Tidak membuat aktivitas baru.");
+        toast("Tugas dibatalkan, dicoret di daftar tindak lanjut.");
+        render();
+      });
+  }
   else if(act==="tugas-selesai"){
     if(!wajibEdit("menyelesaikan tugas tindak lanjut")) return;
-    var tSelesai=cariTugas(id); if(!tSelesai||tSelesai.selesai) return;
+    var tSelesai=cariTugas(id);
+    if(!tSelesai||!tugasBelumTuntasSatu(tSelesai)) return;
     var sekarangS=new Date().toISOString();
+    tSelesai.status="Selesai"; tSelesai.batalTgl="";
     tSelesai.selesai=true; tSelesai.selesaiTgl=todayISO();
     tSelesai.diubahPada=sekarangS; tSelesai.updatedAt=sekarangS;
     cerminTugasKeAsal(tSelesai);
     if(!save()){ render(); return; }
-    addLog("Data","Tugas tindak lanjut selesai",'"'+tSelesai.isi+'" selesai '+
+    addLog("Data","Status tugas tindak lanjut: Selesai",'"'+tSelesai.isi+'" selesai '+
       fmtTglSingkat(tSelesai.selesaiTgl)+". Tidak membuat aktivitas baru.");
     toast("✅ Tugas selesai, dicoret di daftar tindak lanjut.");
     render();
   }
   else if(act==="tugas-buka"){
     if(!wajibEdit("membuka lagi tugas tindak lanjut")) return;
-    var tBuka=cariTugas(id); if(!tBuka||!tBuka.selesai) return;
+    var tBuka=cariTugas(id);
+    if(!tBuka||tugasBelumTuntasSatu(tBuka)) return;
     var sekarangB=new Date().toISOString();
+    tBuka.status="Belum"; tBuka.batalTgl="";
     tBuka.selesai=false; tBuka.selesaiTgl="";
     tBuka.diubahPada=sekarangB; tBuka.updatedAt=sekarangB;
     cerminTugasKeAsal(tBuka);
     if(!save()){ render(); return; }
-    addLog("Data","Tugas tindak lanjut dibuka lagi",'"'+tBuka.isi+'" kembali belum selesai.');
+    addLog("Data","Status tugas tindak lanjut: Belum (Buka Lagi)",'"'+tBuka.isi+'" kembali Belum.');
     toast("↩ Tugas dibuka lagi, kembali belum selesai.");
     render();
   }
