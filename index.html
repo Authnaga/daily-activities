@@ -60,7 +60,7 @@ body.logged-out main{padding-bottom:40px}
 .small{font-size:13px}.muted{color:var(--muted)}
 .btn{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:12px;padding:9px 15px;min-height:42px;font-weight:600;font-size:14px;display:inline-flex;align-items:center;gap:7px;justify-content:center;text-decoration:none}
 .btn:active{transform:translateY(1px)}
-.btn-primary{background:var(--accent2);border-color:var(--accent2);color:var(--accent-ink)}
+.btn-primary{background:var(--btn-utama-bg,var(--accent2));border-color:var(--btn-utama-bg,var(--accent2));color:var(--btn-utama-ink,var(--accent-ink))}
 .btn-danger{background:#fff;border-color:#e3b3aa;color:var(--red)}
 .btn-ghost-light{background:rgba(255,255,255,.14);border-color:rgba(255,255,255,.4);color:#fff}
 .btn-sm{padding:6px 11px;min-height:36px;font-size:13px;border-radius:10px}
@@ -116,10 +116,13 @@ body.logged-out main{padding-bottom:40px}
 .cepat-btn .s{display:block;font-size:12.5px;opacity:.92;margin-top:4px;line-height:1.35}
 /* Catat Cepat pastel senada (v1.5.14): mint/peach/rose/biru pastel,
    teks gelap sewarna agar kontras >= 4,5 dan tetap mudah dibedakan. */
-.cepat-masuk{background:#a9dfc0;border-color:#6fbf8f;color:#14532d}
-.cepat-istirahat{background:#ffd3a3;border-color:#f0a860;color:#7c3f00}
-.cepat-pulang{background:#ffc4c4;border-color:#f08a8a;color:#7f1d1d}
-.cepat-dailyreport{background:#bcd7fb;border-color:#84b3f0;color:#1e3a8a}
+/* Warna tombol Catat Cepat lewat variabel (v1.5.15): bawaan pastel
+   v1.5.14; tema Pink Pastel Seragam / warna custom per tombol per
+   akun menimpa variabel ini dari JS (inline di body). */
+.cepat-masuk{background:var(--cepat-masuk-bg,#a9dfc0);border-color:var(--cepat-masuk-border,#6fbf8f);color:var(--cepat-masuk-ink,#14532d)}
+.cepat-istirahat{background:var(--cepat-istirahat-bg,#ffd3a3);border-color:var(--cepat-istirahat-border,#f0a860);color:var(--cepat-istirahat-ink,#7c3f00)}
+.cepat-pulang{background:var(--cepat-pulang-bg,#ffc4c4);border-color:var(--cepat-pulang-border,#f08a8a);color:var(--cepat-pulang-ink,#7f1d1d)}
+.cepat-dailyreport{background:var(--cepat-dailyreport-bg,#bcd7fb);border-color:var(--cepat-dailyreport-border,#84b3f0);color:var(--cepat-dailyreport-ink,#1e3a8a)}
 .pill-libur{background:#ede9fe;color:#6d28d9}
 .pill-dailyreport{background:#dbeafe;color:#1d4ed8}
 .stats5{grid-template-columns:repeat(5,1fr)}
@@ -358,6 +361,31 @@ body.latar-tema-abstrak{background:
   radial-gradient(460px 340px at 92% 18%,rgba(196,181,253,.8),rgba(196,181,253,0) 70%),
   radial-gradient(520px 380px at 55% 108%,rgba(153,246,228,.75),rgba(153,246,228,0) 70%),
   conic-gradient(from 210deg at 70% 40%,#fdf2f8,#ede9fe,#ffedd5,#fdf2f8)}
+body.latar-tema-pink{background:linear-gradient(160deg,#fff0f6 0%,#ffe4ef 55%,#ffd6e7 100%)}
+body.gelap.latar-tema-pink{background:linear-gradient(160deg,#2b1220 0%,#3d1730 55%,#4a1d3a 100%)}
+/* Tema Pink Pastel Seragam (v1.5.15, pilihan di galeri kategori
+   Cewe — bukan mengganti tampilan akun mana pun): sidebar putih
+   transparan tepi pink, menu aktif pink pastel, teks plum. */
+@media(min-width:1024px){
+  body[data-tema-paket="pink-pastel"]:not(.gelap) aside.side{
+    background:rgba(255,255,255,.72);color:#6d214f;
+    border-right:1px solid #f9c6dc;box-shadow:2px 0 16px rgba(194,24,91,.10)}
+  body[data-tema-paket="pink-pastel"]:not(.gelap) #sideNav button.active{
+    background:#f8bbd0;color:#6d214f}
+  body[data-tema-paket="pink-pastel"]:not(.gelap) #sideNav button:hover{
+    background:rgba(248,187,208,.45)}
+}
+body[data-tema-paket="pink-pastel"]:not(.gelap) .card,
+body[data-tema-paket="pink-pastel"]:not(.gelap) .stat,
+body[data-tema-paket="pink-pastel"]:not(.gelap) .tl-item,
+body[data-tema-paket="pink-pastel"]:not(.gelap) .item{
+  background:rgba(255,255,255,.85);border-color:#f9c6dc}
+body[data-tema-paket="pink-pastel"]:not(.gelap) nav.bottom{
+  background:rgba(255,255,255,.92);border-top-color:#f9c6dc}
+.warna-tombol-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-bottom:10px}
+.warna-tombol-grid label{font-size:12.5px;font-weight:700;color:var(--muted)}
+.warna-tombol-grid input[type=color]{width:100%;height:40px;margin-top:5px;
+  border:1px solid var(--line);border-radius:10px;background:var(--card);padding:2px;cursor:pointer}
 body.gelap.latar-tema-sawit{background:
   radial-gradient(560px 300px at 85% -60px,rgba(255,214,110,.35),rgba(255,214,110,0) 70%),
   linear-gradient(165deg,#10281a 0%,#14532d 55%,#0b3d20 120%)}
@@ -391,10 +419,10 @@ body.gelap .cepat-chip{background:#2c353b;color:#c3cdc9}
 body.gelap .cepat-chip.on{background:#173d27;color:#8fe3ae;border-color:#2f7d4f}
 body.gelap .cepat-chip.run{background:#3d3010;color:#f0b429;border-color:#8a6d1f}
 body.gelap .cepat-btn[disabled]{background:#2c353b}
-body.gelap .cepat-masuk{background:#245c40;border-color:#3d8a5f;color:#d9f5e3}
-body.gelap .cepat-istirahat{background:#7a4a12;border-color:#b97d2e;color:#ffe8c7}
-body.gelap .cepat-pulang{background:#7a2e2e;border-color:#b95a5a;color:#ffdede}
-body.gelap .cepat-dailyreport{background:#2b4a7a;border-color:#4a74b8;color:#dbeafe}
+body.gelap{--cepat-masuk-bg:#245c40;--cepat-masuk-border:#3d8a5f;--cepat-masuk-ink:#d9f5e3;
+  --cepat-istirahat-bg:#7a4a12;--cepat-istirahat-border:#b97d2e;--cepat-istirahat-ink:#ffe8c7;
+  --cepat-pulang-bg:#7a2e2e;--cepat-pulang-border:#b95a5a;--cepat-pulang-ink:#ffdede;
+  --cepat-dailyreport-bg:#2b4a7a;--cepat-dailyreport-border:#4a74b8;--cepat-dailyreport-ink:#dbeafe}
 body.gelap .cal button.day.hari-ini{background:#245c40;color:#d9f5e3;border-color:#3d8a5f}
 body.gelap .pill-libur{background:#33224d;color:#c4b5fd}
 body.gelap .pill-dailyreport{background:#1c3550;color:#93c5fd}
@@ -462,7 +490,7 @@ body.gelap #toast{background:#0d1114;border:1px solid var(--line)}
    log sama sekali, pencatatan log tetap jalan. Real kosong: pertama dibuka tanpa data contoh sama
    sekali. Semua data lokal di perangkat (localStorage), offline
    penuh tanpa CDN/font eksternal. */
-var APP_VERSION = "1.5.14";
+var APP_VERSION = "1.5.15";
 var LS_KEY = "daily-activities-v1";
 var LS_SNAP = "daily-activities-snapshots-v1";
 /* Pola kunci data per akun. Admin = kunci lama persis (data lama
@@ -1349,6 +1377,22 @@ var TEMA_PAKET={
     ikonJudul:"🌸",
     ikon:{hariIni:"🌸",kalender:"🌷",tindakLanjut:"🦋",rekap:"💜",
       rekapAbsensi:"🌙",laporan:"📖",lainnya:"✨"}},
+  /* Pink Pastel Seragam (v1.5.15, desain di-ACC ro 26 Dec 2026):
+     tema PILIHAN tambahan di galeri — tidak mengganti tampilan
+     admin/akun lain; hanya akun yang memilihnya yang berubah. */
+  "pink-pastel":{label:"Pink Pastel Seragam",kategori:"2 · Cewe",
+    ket:"Seragam pink pastel · ikon bunga/hati",
+    accent:"#f48fb1",accent2:"#f8bbd0",accent2Lama:"#f8bbd0",temaWarna:"custom",font:FONT_BULAT,
+    radius:"20px",radiusBtn:"16px",latarJenis:"css",cssClass:"latar-tema-pink",
+    thumb:"linear-gradient(160deg,#fff0f6,#ffe4ef 55%,#f8bbd0)",
+    btnUtama:{bg:"#d81b60",ink:"#ffffff"},
+    tombol:{masuk:{bg:"#f8bbd0",border:"#f48fb1"},
+      istirahat:{bg:"#fce4ec",border:"#f8bbd0"},
+      pulang:{bg:"#f48fb1",border:"#ec407a"},
+      dailyreport:{bg:"#fde7f1",border:"#f48fb1"}},
+    ikonJudul:"🌸",
+    ikon:{hariIni:"🌸",kalender:"🌷",tindakLanjut:"💗",rekap:"🎀",
+      rekapAbsensi:"🌺",laporan:"💌",lainnya:"✨"}},
   "cool-neon":{label:"Cool Neon",kategori:"3 · Cool",
     ket:"Gelap biru-ungu · aksen cyan pastel",
     accent:"#67e8f9",accent2:"#a5f3fc",accent2Lama:"#0891b2",temaWarna:"custom",font:FONT_COOL,
@@ -1380,7 +1424,9 @@ function temaPaketDari(t){
 function tampilanBawaan(){
   return {tema:"hijau",warna:"#b7e4c7",mode:"terang",ukuran:"sedang",
     kepadatan:"lapang",latar:"polos",latarOpacity:55,latarBlur:0,
-    latarNama:"",temaPaket:"",diubahPada:""};
+    latarNama:"",temaPaket:"",
+    warnaTombol:{masuk:"",istirahat:"",pulang:"",dailyreport:""},
+    diubahPada:""};
 }
 function jepitAngka(v,min,maks,bawaan){
   v=Number(v); if(!isFinite(v)) return bawaan;
@@ -1400,8 +1446,53 @@ function normalizeTampilan(t){
     latarBlur:jepitAngka(t.latarBlur,0,20,0),
     latarNama:str(t.latarNama),
     temaPaket:TEMA_PAKET[t.temaPaket]?t.temaPaket:"",
+    warnaTombol:normalizeWarnaTombol(t.warnaTombol),
     diubahPada:str(t.diubahPada)
   };
+}
+var KUNCI_TOMBOL=["masuk","istirahat","pulang","dailyreport"];
+var LABEL_TOMBOL={masuk:"Absen Masuk",istirahat:"Istirahat",
+  pulang:"Absen Pulang",dailyreport:"Daily Report"};
+/* Warna bawaan tombol Catat Cepat (pastel v1.5.14) — dipakai bila
+   tema aktif tidak punya warna tombol sendiri dan belum dicustom. */
+var WARNA_TOMBOL_BAWAAN={masuk:"#a9dfc0",istirahat:"#ffd3a3",
+  pulang:"#ffc4c4",dailyreport:"#bcd7fb"};
+var WARNA_TOMBOL_GRADASI_PINK={masuk:"#f8bbd0",istirahat:"#fce4ec",
+  pulang:"#f48fb1",dailyreport:"#fde7f1"};
+function normalizeWarnaTombol(w){
+  var hasil={masuk:"",istirahat:"",pulang:"",dailyreport:""};
+  if(w&&typeof w==="object") KUNCI_TOMBOL.forEach(function(k){
+    if(/^#[0-9a-fA-F]{6}$/.test(str(w[k]))) hasil[k]=str(w[k]).toLowerCase();
+  });
+  return hasil;
+}
+function adaWarnaTombolCustom(t){
+  var w=normalizeWarnaTombol(t&&t.warnaTombol);
+  return KUNCI_TOMBOL.some(function(k){ return !!w[k]; });
+}
+/* Warna efektif satu tombol: custom akun > warna tombol tema >
+   bawaan pastel. Border tema dipakai apa adanya; custom/bawaan
+   bordernya turunan gelap warnanya. */
+function warnaTombolEfektif(t,kunci){
+  var w=normalizeWarnaTombol(t&&t.warnaTombol);
+  if(w[kunci]) return {bg:w[kunci],border:campurWarna(w[kunci],"#000000",0.18),custom:true};
+  var paket=temaPaketDari(t);
+  if(paket&&paket.tombol&&paket.tombol[kunci])
+    return {bg:paket.tombol[kunci].bg,border:paket.tombol[kunci].border,custom:false};
+  return {bg:WARNA_TOMBOL_BAWAAN[kunci],
+    border:campurWarna(WARNA_TOMBOL_BAWAAN[kunci],"#000000",0.18),custom:false};
+}
+/* Teks tombol otomatis: kandidat plum/putih/hitam, dipilih kontras
+   tertinggi (hitam-putih saja selalu >= 4,5, jadi hasil aman). */
+function inkUntukWarna(bg){
+  /* Plum desain pink dipakai bila kontrasnya cukup; selain itu
+     putih/hitam teraman (selalu >= 4,5 salah satunya). */
+  if(rasioKontras(bg,"#6d214f")>=4.5) return "#6d214f";
+  var kandidat=["#ffffff","#111111"], terbaik=kandidat[0], rasio=-1;
+  kandidat.forEach(function(k){
+    var r=rasioKontras(bg,k); if(r>rasio){ rasio=r; terbaik=k; }
+  });
+  return terbaik;
 }
 function tampilanPengguna(u){
   return normalizeTampilan(u&&u.tampilan)||tampilanBawaan();
@@ -1410,7 +1501,8 @@ function labelTampilan(t){
   t=normalizeTampilan(t)||tampilanBawaan();
   var tema=t.tema==="custom"?"Custom "+t.warna:TEMA_TAMPILAN[t.tema].label;
   var paket=temaPaketDari(t);
-  return (paket?"Tema "+paket.label+" · ":"")+tema+" · "+
+  return (paket?"Tema "+paket.label+" · ":"")+tema+
+    (adaWarnaTombolCustom(t)?" · tombol custom":"")+" · "+
     (t.mode==="gelap"?"Gelap":"Terang")+" · tulisan "+t.ukuran+
     " · "+t.kepadatan+" · latar "+
     (t.latar==="gambar"?"gambar sendiri":t.latar==="tema"?"tema":
@@ -1570,7 +1662,7 @@ function pasangLapisanLatar(t,urlGambar){
     :(t.mode==="gelap"?"rgba(20,24,26,.55)":"rgba(244,246,241,.45)"));
   if(document.body){
     document.body.classList.toggle("latar-gradasi",t.latar==="gradasi");
-    ["latar-tema-sawit","latar-tema-cool","latar-tema-abstrak"].forEach(function(k){
+    ["latar-tema-sawit","latar-tema-cool","latar-tema-abstrak","latar-tema-pink"].forEach(function(k){
       document.body.classList.toggle(k,k===cssTema);
     });
   }
@@ -1642,7 +1734,34 @@ function terapkanTampilanObj(t,username,urlGambarDraft){
   akar.setProperty("--radius",paketTema?paketTema.radius:"16px");
   akar.setProperty("--radius-btn",paketTema?paketTema.radiusBtn:"12px");
   akar.setProperty("--radius-input",paketTema?paketTema.radiusBtn:"11px");
-  if(document.body) document.body.dataset.temaPaket=t.temaPaket||"";
+  if(document.body){
+    document.body.dataset.temaPaket=t.temaPaket||"";
+    /* Warna tombol Catat Cepat per akun (v1.5.15): custom/tema
+       dipasang inline di body (menang atas bawaan terang/gelap);
+       tanpa custom dan tema tanpa warna tombol, variabel dilepas
+       supaya bawaan pastel terang/gelap berlaku lagi. */
+    KUNCI_TOMBOL.forEach(function(kunci){
+      var w=normalizeWarnaTombol(t.warnaTombol);
+      var dariTema=paketTema&&paketTema.tombol&&paketTema.tombol[kunci];
+      if(w[kunci]||dariTema){
+        var ef=warnaTombolEfektif(t,kunci);
+        document.body.style.setProperty("--cepat-"+kunci+"-bg",ef.bg);
+        document.body.style.setProperty("--cepat-"+kunci+"-border",ef.border);
+        document.body.style.setProperty("--cepat-"+kunci+"-ink",inkUntukWarna(ef.bg));
+      }else{
+        document.body.style.removeProperty("--cepat-"+kunci+"-bg");
+        document.body.style.removeProperty("--cepat-"+kunci+"-border");
+        document.body.style.removeProperty("--cepat-"+kunci+"-ink");
+      }
+    });
+    if(paketTema&&paketTema.btnUtama){
+      document.body.style.setProperty("--btn-utama-bg",paketTema.btnUtama.bg);
+      document.body.style.setProperty("--btn-utama-ink",paketTema.btnUtama.ink);
+    }else{
+      document.body.style.removeProperty("--btn-utama-bg");
+      document.body.style.removeProperty("--btn-utama-ink");
+    }
+  }
   perbaruiIkonMenu(t);
   akar.setProperty("--pad-card",t.kepadatan==="rapat"?"10px":"16px");
   akar.setProperty("--pad-item",t.kepadatan==="rapat"?"8px 10px":"12px 13px");
@@ -1754,6 +1873,16 @@ function formTampilan(username){
             '<b>'+esc(th.label)+'</b><span class="ket">'+esc(th.ket)+'</span></button>';
         }).join("")+'</div>';
     }).join("")+
+    '<span class="field-label">🎨 Warna Tombol Saya (Catat Cepat)</span>'+
+    '<p class="latar-status" style="margin-top:0">Tiap tombol bisa warna sendiri, berlaku di tema apa pun yang akun ini pakai. Memilih tema baru tidak menghapus warna custom ini.</p>'+
+    '<div class="warna-tombol-grid">'+
+    KUNCI_TOMBOL.map(function(kunci){
+      return '<label>'+LABEL_TOMBOL[kunci]+
+        '<input type="color" id="tombolWarna-'+kunci+'" data-tombol="'+kunci+'"></label>';
+    }).join("")+'</div>'+
+    '<div class="row" style="margin-bottom:14px">'+
+    '<button class="btn btn-sm" id="tombolSeragamPink" type="button">Seragamkan Pink Pastel</button>'+
+    '<button class="btn btn-sm" id="tombolGradasiPink" type="button">Gradasi Pink Pastel</button></div>'+
     '<span class="field-label">Warna tema</span>'+
     '<div class="tema-wrap"><div class="tema-pilih" id="temaPilih">'+
     Object.keys(TEMA_TAMPILAN).map(function(k){
@@ -1836,12 +1965,23 @@ function formTampilan(username){
       '<b style="color:'+warnaTeksAksen(pas.accent,gelap)+'">Judul kartu contoh</b>'+
       '<p style="margin:4px 0 10px;line-height:1.55">Isi kegiatan contoh untuk akun ini saja.</p>'+
       '<span class="btn btn-sm" style="background:'+pas.accent2+';border-color:'+pas.accent2+';color:'+ink+';border-radius:'+(paketPv?paketPv.radiusBtn:"10px")+'">Tombol utama</span> '+
-      '<span class="pill pill-red">Libur</span> <span class="pill pill-blue">Daily Report</span></div>';
+      '<span class="pill pill-red">Libur</span> <span class="pill pill-blue">Daily Report</span>'+
+      '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px">'+
+      KUNCI_TOMBOL.map(function(kunci){
+        var ef=warnaTombolEfektif(draft,kunci);
+        return '<span style="background:'+ef.bg+';border:2px solid '+ef.border+
+          ';color:'+inkUntukWarna(ef.bg)+';border-radius:10px;padding:6px 10px;'+
+          'font-size:12px;font-weight:800">'+LABEL_TOMBOL[kunci]+'</span>';
+      }).join("")+'</div></div>';
     Array.prototype.forEach.call(document.querySelectorAll("#temaPilih .tema-swatch"),function(b){
       b.classList.toggle("on",b.getAttribute("data-tema")===draft.tema);
     });
     Array.prototype.forEach.call(document.querySelectorAll(".tema-kartu[data-tema-paket]"),function(b){
       b.classList.toggle("on",b.getAttribute("data-tema-paket")===draft.temaPaket);
+    });
+    KUNCI_TOMBOL.forEach(function(kunci){
+      var inp=document.getElementById("tombolWarna-"+kunci);
+      if(inp) inp.value=warnaTombolEfektif(draft,kunci).bg;
     });
     elWarna.value=draft.warna; elMode.value=draft.mode;
     elUkuran.value=draft.ukuran; elKepadatan.value=draft.kepadatan;
@@ -1870,7 +2010,9 @@ function formTampilan(username){
       var id=b.getAttribute("data-tema-paket"), th=TEMA_PAKET[id];
       if(!th) return;
       if(id==="formal"){
-        draft=tampilanBawaan(); draft.temaPaket="formal"; gambarDraft="hapus";
+        var tombolTetap=normalizeWarnaTombol(draft.warnaTombol);
+        draft=tampilanBawaan(); draft.temaPaket="formal";
+        draft.warnaTombol=tombolTetap; gambarDraft="hapus";
       }else{
         draft.temaPaket=id;
         draft.tema=th.temaWarna;
@@ -1888,6 +2030,25 @@ function formTampilan(username){
       draft.warna=TEMA_TAMPILAN[draft.tema].accent2;
       gambarPreview();
     });
+  });
+  KUNCI_TOMBOL.forEach(function(kunci){
+    var inp=document.getElementById("tombolWarna-"+kunci);
+    if(inp) inp.addEventListener("input",function(){
+      draft.warnaTombol=normalizeWarnaTombol(draft.warnaTombol);
+      draft.warnaTombol[kunci]=inp.value;
+      gambarPreview();
+    });
+  });
+  document.getElementById("tombolSeragamPink").addEventListener("click",function(){
+    draft.warnaTombol={masuk:"#f8bbd0",istirahat:"#f8bbd0",
+      pulang:"#f8bbd0",dailyreport:"#f8bbd0"};
+    gambarPreview();
+    toast("🌸 Keempat tombol diseragamkan pink pastel — tekan Simpan Tampilan.");
+  });
+  document.getElementById("tombolGradasiPink").addEventListener("click",function(){
+    draft.warnaTombol=Object.assign({},WARNA_TOMBOL_GRADASI_PINK);
+    gambarPreview();
+    toast("🌸 Tombol jadi gradasi pink pastel — tekan Simpan Tampilan.");
   });
   elWarna.addEventListener("input",function(){
     draft.tema="custom"; draft.warna=elWarna.value; gambarPreview();
@@ -2390,7 +2551,7 @@ function viewHariIni(){
     html+='<div class="lock-banner">👁️ Akun <b>lihat saja</b> — data pribadi per akun (@'+esc(currentUser()?currentUser().username:"")+'). Anda bisa melihat, memfilter, dan mengekspor laporan, tetapi tidak bisa menambah, mengubah, menghapus, atau mereset data.</div>';
   }
   if(bisaEdit()&&!(d&&d.terkunci)) html+=catatCepatHTML(tgl,acts);
-  html+='<h3 style="color:var(--green);font-size:15.5px;margin:4px 0 10px">Timeline aktivitas</h3>';
+  html+='<h3 style="color:var(--accent-text);font-size:15.5px;margin:4px 0 10px">Timeline aktivitas</h3>';
   if(!acts.length){
     html+=emptyState("📝","Belum ada aktivitas "+(tgl===todayISO()?"hari ini":"di tanggal ini"),
       (bisaEdit()&&!(d&&d.terkunci))?"Tekan Absen Masuk di Catat Cepat di atas, atau catat kegiatan pertama: jam terisi otomatis, cukup isi nama kegiatan dan hasilnya."
