@@ -444,6 +444,21 @@ body.gelap .lock-banner{color:#f5d78e;border-color:#8a6d1f}
 body.gelap .err-box,body.gelap .login-err{border-color:#7a4438}
 body.gelap #toast{background:#0d1114;border:1px solid var(--line)}
 @media print{html{zoom:1}}
+/* Libur nasional kalender (v1.5.18, arahan ro 26 Dec 2026):
+   tanggal merah bold merah berketerangan seperti Rencana Kerja,
+   TANPA Sabtu-Minggu bold merah; hari ini bold hitam. */
+.cal button.day .tgl-num{display:block}
+.cal button.day .ket-libur-nasional{display:block;font-size:9px;line-height:1.15;font-weight:700;color:#c62828;margin-top:2px;padding:0 2px;overflow-wrap:break-word}
+.cal button.day.libur-nasional{border-color:#c62828}
+.cal button.day.libur-nasional .tgl-num{color:#c62828;font-weight:900}
+.cal button.day.hari-ini{background:#fff;color:#000;font-weight:900;border:2px solid #111}
+.cal button.day.hari-ini .tgl-num{color:#000;font-weight:900}
+.cal button.day.hari-ini.libur-nasional .tgl-num{color:#c62828}
+body.gelap .cal button.day.hari-ini{background:#171d21;color:#fff;border-color:#fff}
+body.gelap .cal button.day.hari-ini .tgl-num{color:#fff}
+body.gelap .cal button.day.hari-ini.libur-nasional .tgl-num{color:#ff8a80}
+body.gelap .cal button.day.libur-nasional .tgl-num{color:#ff8a80}
+body.gelap .cal button.day .ket-libur-nasional{color:#ff8a80}
 </style>
 <link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#95d5b2"><meta name="mobile-web-app-capable" content="yes"><link rel="apple-touch-icon" href="icon-192.png"></head>
 <body>
@@ -490,7 +505,7 @@ body.gelap #toast{background:#0d1114;border:1px solid var(--line)}
    log sama sekali, pencatatan log tetap jalan. Real kosong: pertama dibuka tanpa data contoh sama
    sekali. Semua data lokal di perangkat (localStorage), offline
    penuh tanpa CDN/font eksternal. */
-var APP_VERSION = "1.5.17";
+var APP_VERSION = "1.5.18";
 var LS_KEY = "daily-activities-v1";
 var LS_SNAP = "daily-activities-snapshots-v1";
 /* Pola kunci data per akun. Admin = kunci lama persis (data lama
@@ -2500,6 +2515,39 @@ var fotoCepatId=null, fotoCepatTgl=null;
    status Libur di Rekap Absensi, tidak dihitung kurang absen,
    tetap boleh ada catatan kegiatan/absen. Penanda per tanggal
    ikut backup + Terima Update gabung (liburDiubahPada). */
+/* Libur nasional + cuti bersama (v1.5.18): daftar sama dengan
+   Rencana Kerja Agronomis — SKB 3 Menteri 2026 (Menag 1497/2025,
+   Menaker 2/2025, MenPANRB 5/2025) dan SKB 2027 (Menag 1205/2026,
+   Menaker 3/2026, MenPANRB 2/2026). Otomatis dari program, tidak
+   disimpan sebagai data pengguna dan tidak ikut backup. */
+var LIBUR_NASIONAL={
+ '2026-01-01':'Tahun Baru 2026 Masehi','2026-01-16':'Isra Mikraj Nabi Muhammad SAW',
+ '2026-02-16':'Cuti Bersama Tahun Baru Imlek','2026-02-17':'Tahun Baru Imlek 2577 Kongzili',
+ '2026-03-18':'Cuti Bersama Hari Suci Nyepi','2026-03-19':'Hari Suci Nyepi (Tahun Baru Saka 1948)',
+ '2026-03-20':'Cuti Bersama Idulfitri 1447 H','2026-03-21':'Idulfitri 1447 H','2026-03-22':'Idulfitri 1447 H',
+ '2026-03-23':'Cuti Bersama Idulfitri 1447 H','2026-03-24':'Cuti Bersama Idulfitri 1447 H',
+ '2026-04-03':'Wafat Yesus Kristus','2026-04-05':'Kebangkitan Yesus Kristus (Paskah)',
+ '2026-05-01':'Hari Buruh Internasional','2026-05-14':'Kenaikan Yesus Kristus',
+ '2026-05-15':'Cuti Bersama Kenaikan Yesus Kristus','2026-05-27':'Iduladha 1447 H',
+ '2026-05-28':'Cuti Bersama Iduladha 1447 H','2026-05-31':'Hari Raya Waisak 2570 BE',
+ '2026-06-01':'Hari Lahir Pancasila','2026-06-16':'1 Muharam Tahun Baru Islam 1448 H',
+ '2026-08-17':'Proklamasi Kemerdekaan','2026-08-25':'Maulid Nabi Muhammad SAW',
+ '2026-12-24':'Cuti Bersama Kelahiran Yesus Kristus (Natal)','2026-12-25':'Kelahiran Yesus Kristus (Natal)',
+ '2027-01-01':'Tahun Baru 2027 Masehi','2027-01-05':'Isra Mikraj Nabi Muhammad SAW 1448 H',
+ '2027-02-05':'Cuti Bersama Tahun Baru Imlek','2027-02-06':'Tahun Baru Imlek 2578 Kongzili',
+ '2027-03-08':'Hari Suci Nyepi (Tahun Baru Saka 1949)','2027-03-09':'Cuti Bersama Idulfitri 1448 H',
+ '2027-03-10':'Idulfitri 1448 H','2027-03-11':'Idulfitri 1448 H',
+ '2027-03-12':'Cuti Bersama Idulfitri 1448 H','2027-03-15':'Cuti Bersama Idulfitri 1448 H',
+ '2027-03-25':'Cuti Bersama Wafat Yesus Kristus','2027-03-26':'Wafat Yesus Kristus',
+ '2027-03-28':'Kebangkitan Yesus Kristus (Paskah)','2027-05-01':'Hari Buruh Internasional',
+ '2027-05-06':'Kenaikan Yesus Kristus','2027-05-17':'Iduladha 1448 H',
+ '2027-05-18':'Cuti Bersama Iduladha 1448 H','2027-05-19':'Cuti Bersama Hari Raya Waisak',
+ '2027-05-20':'Hari Raya Waisak 2571 BE','2027-06-01':'Hari Lahir Pancasila',
+ '2027-06-06':'1 Muharam Tahun Baru Islam 1449 H','2027-08-15':'Maulid Nabi Muhammad SAW',
+ '2027-08-17':'Proklamasi Kemerdekaan','2027-12-24':'Cuti Bersama Kelahiran Yesus Kristus (Natal)',
+ '2027-12-25':'Kelahiran Yesus Kristus (Natal)','2027-12-26':'Isra Mikraj Nabi Muhammad SAW 1449 H'
+};
+function keteranganLiburNasional(tgl){return LIBUR_NASIONAL[tgl]||"";}
 function simpanLibur(tgl,libur,ket){
   if(!wajibEdit(libur?"menandai hari libur":"membatalkan hari libur")) return false;
   var d=ensureDay(tgl);
@@ -2548,6 +2596,7 @@ function viewHariIni(){
     html+='<div class="row" style="justify-content:center;margin-bottom:12px"><button class="btn btn-sm" data-action="tgl-hari-ini" type="button">↩ Kembali ke Hari Ini</button></div>';
   }
   html+='<div class="row" style="margin-bottom:12px"><span class="small muted">Status hari:</span>'+pillStatusHari(status)+
+    (keteranganLiburNasional(tgl)?'<span class="pill pill-libur">🔴 '+esc(keteranganLiburNasional(tgl))+'</span>':"")+
     (d&&d.libur?'<span class="pill pill-libur">🏖️ Libur'+(d.liburKet?" · "+esc(d.liburKet):"")+'</span>':"")+
     (d&&d.terkunci?'<span class="small muted">terkunci'+(d.ditutupPada?" · "+esc(fmtWaktu(d.ditutupPada)):"")+'</span>':"")+
     (bisaEdit()&&!(d&&d.terkunci)
@@ -2894,13 +2943,16 @@ function viewKalender(){
     /* Warna per jenis hari (ro 24 Dec 2026): libur merah,
        Daily Report biru, terisi lainnya hijau. Libur menang
        atas Daily Report, titik biru kedua tetap ditampilkan. */
-    var libur=!!(day&&day.libur);
+    var liburManual=!!(day&&day.libur);
+    var liburNas=keteranganLiburNasional(iso);
+    var libur=liburManual||!!liburNas;
     var penandaDR=!!(day&&cariDailyReport(day.aktivitas||[]));
     var terisi=!!(day&&day.aktivitas.length);
     if(libur) cls+=" libur";
     else if(penandaDR) cls+=" daily-report";
     else if(day&&day.terkunci) cls+=" selesai";
     else if(terisi) cls+=" terisi";
+    if(liburNas) cls+=" libur-nasional";
     if(day&&day.terkunci) cls+=" terkunci";
     if(iso===todayISO()) cls+=" hari-ini";
     var titik="";
@@ -2908,15 +2960,17 @@ function viewKalender(){
     if(penandaDR) titik+='<span class="dot dot-biru"></span>';
     if(!libur&&!penandaDR&&(terisi||(day&&day.terkunci))) titik='<span class="dot dot-hijau"></span>';
     if(!titik) titik='<span class="dot"></span>';
-    var jenis=libur?(penandaDR?"libur dan Daily Report":"libur")
+    var jenis=liburNas?(liburNas+(penandaDR?", Daily Report":""))
+      :libur?(penandaDR?"libur dan Daily Report":"libur")
       :(penandaDR?"Daily Report":(terisi?"terisi":"belum diisi"));
     sel+='<button type="button" class="'+cls+'" data-action="kal-klik" data-tgl="'+iso+'" aria-label="'+
       esc(fmtTgl(iso)+" — "+jenis+(day&&day.terkunci?", terkunci":""))+'">'+
       (day&&day.terkunci?'<span class="kunci" aria-hidden="true">🔒</span>':"")+
-      d.getDate()+'<span class="dots">'+titik+'</span></button>';
+      '<span class="tgl-num">'+d.getDate()+'</span><span class="dots">'+titik+'</span>'+
+      (liburNas?'<span class="ket-libur-nasional">'+esc(liburNas)+'</span>':"")+'</button>';
   }
   var html='<h2 class="view-title">Kalender &amp; Riwayat</h2>'+
-    '<p class="view-sub">Klik tanggal untuk membuka laporan hari itu. Merah = hari libur, biru = Daily Report, hijau = terisi kegiatan lain.</p>'+
+    '<p class="view-sub">Klik tanggal untuk membuka laporan hari itu. Tanggal merah bold merah = libur nasional/cuti bersama, biru = Daily Report, hijau = terisi kegiatan lain, hari ini bold hitam.</p>'+
     '<div class="card"><div class="cal-head">'+
     '<button class="navbtn" data-action="kal-geser" data-n="-1" type="button" aria-label="Bulan sebelumnya">‹</button>'+
     '<b>'+BULAN[bl]+' '+th+'</b>'+
@@ -2926,7 +2980,8 @@ function viewKalender(){
     '<span><i style="background:var(--blue)"></i>Daily Report</span>'+
     '<span><i style="background:var(--green2)"></i>Terisi</span>'+
     '<span><i style="background:#cfd8cc"></i>Belum diisi</span>'+
-    '<span>🔒 Terkunci</span></div></div>';
+    '<span>🔒 Terkunci</span>'+
+    '<span><i style="background:#c62828"></i><b style="color:#c62828">Tanggal merah</b> = libur nasional/cuti bersama</span></div></div>';
   html+='<div class="card"><h3>🔎 Cari Riwayat</h3><div class="form-grid">'+
     fld("Kata kunci",'<input type="text" id="cariInp" value="'+esc(cariKata)+'" placeholder="Nama kegiatan, lokasi, hasil…">')+
     fld("Kategori",'<select id="filterKatSel">'+["Semua"].concat(daftarKategori()).map(function(k){
@@ -3432,14 +3487,18 @@ function labelBulanAbsensi(bulan){
 }
 function dataRekapAbsensi(bulan){
   var rows=[], fotoList=[];
-  Object.keys(state.days).sort().forEach(function(tgl){
-    if(tgl.slice(0,7)!==bulan) return;
+  var semuaTgl={};
+  Object.keys(state.days).forEach(function(tgl){ if(tgl.slice(0,7)===bulan) semuaTgl[tgl]=1; });
+  Object.keys(LIBUR_NASIONAL).forEach(function(tgl){ if(tgl.slice(0,7)===bulan) semuaTgl[tgl]=1; });
+  Object.keys(semuaTgl).sort().forEach(function(tgl){
     var acts=aktivitasHari(tgl);
     var masukList=acts.filter(function(a){return a.kategori==="Kehadiran"&&a.nama==="Absen Masuk";});
     var pulangList=acts.filter(function(a){return a.kategori==="Kehadiran"&&a.nama==="Absen Pulang";});
     var istirahat=acts.filter(function(a){return a.kategori==="Istirahat";});
     var dayObj=state.days[tgl]||{};
-    var libur=!!dayObj.libur;
+    var liburManual=!!dayObj.libur;
+    var liburNas=keteranganLiburNasional(tgl);
+    var libur=liburManual||!!liburNas;
     var penanda=cariDailyReport(acts);
     if(!masukList.length&&!pulangList.length&&!istirahat.length&&!libur&&!penanda) return;
     var masuk=masukList.length?masukList[0]:null;
@@ -3448,27 +3507,30 @@ function dataRekapAbsensi(bulan){
     var absenFoto=masukList.concat(pulangList).filter(function(a){return a.foto;});
     absenFoto.forEach(function(a){ fotoList.push({tgl:tgl,a:a}); });
     var status;
-    if(libur) status="Libur";
+    var adaAbsen=!!(masuk||pulang||istirahat.length);
+    if(libur&&!(liburNas&&adaAbsen)) status="Libur";
     else if(penanda&&!masuk&&!pulang&&!istirahat.length) status="Daily Report";
     else if(!masuk) status="Tidak absen masuk";
     else if(berjalan) status="Istirahat berjalan";
     else if(!pulang) status="Belum pulang";
     else status="Lengkap";
     var ketBagian=[];
-    if(libur&&dayObj.liburKet) ketBagian.push(dayObj.liburKet);
+    if(liburNas) ketBagian.push(liburNas);
+    if(liburManual&&dayObj.liburKet&&dayObj.liburKet!==liburNas) ketBagian.push(dayObj.liburKet);
     if(penanda) ketBagian.push(penanda.nama.replace("Aktivitas berada di ",""));
     rows.push({tgl:tgl,masuk:masuk,pulang:pulang,istirahat:istirahat,
-      foto:absenFoto.length,status:status,libur:libur,penanda:!!penanda,
+      foto:absenFoto.length,status:status,libur:libur,liburManual:liburManual,
+      liburNasional:liburNas,penanda:!!penanda,
       keterangan:ketBagian.join(" · "),
-      liburKet:libur?(dayObj.liburKet||""):"",terkunci:!!dayObj.terkunci});
+      liburKet:liburNas||(liburManual?(dayObj.liburKet||""):""),terkunci:!!dayObj.terkunci});
   });
   var ringkas={hariMasuk:0,lengkap:0,kurang:0,foto:fotoList.length,libur:0,dailyReport:0};
   rows.forEach(function(r){
     if(r.masuk) ringkas.hariMasuk++;
     if(r.penanda) ringkas.dailyReport++;
     if(r.libur) ringkas.libur++;
-    else if(r.status==="Lengkap") ringkas.lengkap++;
-    else if(r.status==="Daily Report") {}
+    if(r.status==="Lengkap") ringkas.lengkap++;
+    else if(r.status==="Libur"||r.status==="Daily Report") {}
     else ringkas.kurang++;
   });
   return {bulan:bulan,label:labelBulanAbsensi(bulan),rows:rows,
@@ -3532,12 +3594,14 @@ function viewRekapAbsensi(){
         (bisaEdit()
           ? '<td>'+(row.terkunci
               ? '<span class="small muted">terkunci</span>'
-              : row.libur
-                ? '<button type="button" class="btn btn-sm" data-action="libur-batal" data-tgl="'+row.tgl+'">Batalkan Libur</button>'
-                : '<button type="button" class="btn btn-sm" data-action="libur-tandai" data-tgl="'+row.tgl+'">Tandai Libur</button>')+'</td>'
+              : row.liburManual
+                ? '<button type="button" class="btn btn-sm" data-action="libur-batal" data-tgl="'+row.tgl+'">'+(row.liburNasional?"Batalkan Libur Manual":"Batalkan Libur")+'</button>'
+                : row.liburNasional
+                  ? '<span class="small muted">tanggal merah</span>'
+                  : '<button type="button" class="btn btn-sm" data-action="libur-tandai" data-tgl="'+row.tgl+'">Tandai Libur</button>')+'</td>'
           : "")+'</tr>';
     }).join("")+'</tbody></table></div>'+
-    '<p class="small muted" style="margin-top:10px">Hari tanpa catatan absen tidak ditampilkan, kecuali hari yang ditandai libur atau ada penanda Daily Report. Hari libur dan hari Daily Report tidak dihitung kurang absen.</p></div>';
+    '<p class="small muted" style="margin-top:10px">Hari tanpa catatan absen tidak ditampilkan, kecuali hari libur nasional/cuti bersama, hari yang ditandai libur, atau ada penanda Daily Report. Hari libur dan hari Daily Report tidak dihitung kurang absen.</p></div>';
   html+='<div class="card"><h3>⬇️ Ekspor Rekap '+esc(d.label)+'</h3>'+
     '<div class="row"><button class="btn btn-primary" data-action="absensi-pdf" type="button">🖨️ Cetak / PDF</button>'+
     '<button class="btn" data-action="absensi-word" type="button">📝 Word (.docx)</button></div>'+
@@ -3573,7 +3637,7 @@ function laporanAbsensiHTML(d){
         '<td>'+row.foto+'</td><td>'+esc(row.status)+'</td>'+
         '<td>'+esc(row.keterangan||"—")+'</td></tr>';
     }).join("")+'</tbody></table>'+
-    '<p>Hari tanpa catatan absen tidak ditampilkan, kecuali hari yang ditandai libur atau ada penanda Daily Report. Hari libur dan hari Daily Report tidak dihitung kurang absen.</p>'+
+    '<p>Hari tanpa catatan absen tidak ditampilkan, kecuali hari libur nasional/cuti bersama, hari yang ditandai libur, atau ada penanda Daily Report. Hari libur dan hari Daily Report tidak dihitung kurang absen.</p>'+
     '<div class="ttd">'+esc(fmtTglSingkat(todayISO()))+'<br><br><br>'+
     (u?'<b>'+esc(u.nama)+'</b><br>'+esc(u.jabatan):'')+'</div>'+
     '<div class="kaki">Daily Activities v'+APP_VERSION+' · laporan dibuat dari data lokal di perangkat.</div></div>';
@@ -3609,7 +3673,7 @@ function laporanAbsensiDOCX(d){
         sel(row.status),
         sel(row.keterangan||"—")];
     })}});
-  blocks.push({p:[{t:"Hari tanpa catatan absen tidak ditampilkan, kecuali hari yang ditandai libur atau ada penanda Daily Report. Hari libur dan hari Daily Report tidak dihitung kurang absen."}]});
+  blocks.push({p:[{t:"Hari tanpa catatan absen tidak ditampilkan, kecuali hari libur nasional/cuti bersama, hari yang ditandai libur, atau ada penanda Daily Report. Hari libur dan hari Daily Report tidak dihitung kurang absen."}]});
   return buatDOCX("Rekap Absensi "+d.label,blocks.concat(blokPenutupDOCX(u)));
 }
 function eksporAbsensiWord(){
