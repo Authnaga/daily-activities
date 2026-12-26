@@ -490,7 +490,7 @@ body.gelap #toast{background:#0d1114;border:1px solid var(--line)}
    log sama sekali, pencatatan log tetap jalan. Real kosong: pertama dibuka tanpa data contoh sama
    sekali. Semua data lokal di perangkat (localStorage), offline
    penuh tanpa CDN/font eksternal. */
-var APP_VERSION = "1.5.16";
+var APP_VERSION = "1.5.17";
 var LS_KEY = "daily-activities-v1";
 var LS_SNAP = "daily-activities-snapshots-v1";
 /* Pola kunci data per akun. Admin = kunci lama persis (data lama
@@ -5020,6 +5020,225 @@ function previewRestore(paket,sumber){
 
 
 /* ================= LOGIN / INFO LOGIN / PENGGUNA / LOG ================= */
+/* ================= PINDAH AKUN LEWAT FILE (v1.5.17) =================
+   Akun anggota lokal per perangkat: dibuat admin di laptop tidak
+   dikenal HP. File akun memindahkan akun anggota (username, nama,
+   jabatan custom, hak, hash password tersimpan — TIDAK PERNAH
+   password mentah — dan tampilan/tema/warna tombol) ke perangkat
+   lain, diimpor dari layar login perangkat tujuan yang masih
+   kosong. Data kegiatan TIDAK ikut file akun; data tetap lewat
+   backup/Terima Update. Admin bawaan tidak diekspor/diimpor.
+   File berisi kunci login: hanya untuk pemilik akun. */
+var FORMAT_FILE_AKUN="daily-activities-akun";
+function paketAkunDari(u){
+  var t=tampilanPengguna(u);
+  /* Gambar latar sendiri tersimpan di IndexedDB perangkat asal dan
+     tidak ikut file akun; tema paket/gradasi tetap ikut. */
+  if(t.latar==="gambar"){ t=Object.assign({},t,{latar:"polos",latarNama:""}); }
+  return {username:u.username,nama:u.nama,jabatan:String(u.jabatan||""),
+    jabatanDiubahPada:u.jabatanDiubahPada||"",akses:aksesPengguna(u),
+    aktif:u.aktif!==false,passwordHash:String(u.passwordHash||""),
+    passwordHashFallback:String(u.passwordHashFallback||""),
+    tampilan:t};
+}
+function buatPaketFileAkun(users){
+  return {format:FORMAT_FILE_AKUN,versiFormat:1,sistem:"Daily Activities",
+    appVersion:APP_VERSION,dieksporPada:new Date().toISOString(),
+    catatan:"File akun Daily Activities: berisi kunci login akun anggota. Simpan dan kirim hanya ke pemiliknya, jangan dibagikan publik. Data kegiatan tidak ikut file ini.",
+    akun:users.map(paketAkunDari)};
+}
+function eksporFileAkun(username){
+  if(!wajibAdmin("mengekspor file akun")) return;
+  var users;
+  if(username){
+    var u=userByUsername(username);
+    if(!u){ toast("⚠️ Akun tidak ditemukan."); return; }
+    if(u.username==="admin"||u.utama){
+      toast("🔒 Akun admin bawaan tidak dipindah lewat file. Yang dipindah akun anggota."); return;
+    }
+    users=[u];
+  }else{
+    users=authStore.users.filter(function(x){return x.username!=="admin"&&!x.utama;});
+    if(!users.length){ toast("⚠️ Belum ada akun anggota untuk diekspor. Tambah ID dulu."); return; }
+  }
+  var daftar=users.map(function(x){
+    return "• @"+esc(x.username)+" — "+esc(x.nama)+
+      (x.jabatan?" ("+esc(x.jabatan)+")":"")+" · hak "+esc(labelAkses(x));
+  }).join("<br>");
+  openSheet(sheetHead("📤 Ekspor File Akun",
+    "File ini dipakai memindahkan akun ke perangkat lain (mis. HP): di perangkat tujuan, tekan <b>📥 Punya file akun? Impor di sini</b> di layar login, lalu login dengan ID dan password yang sama.")+
+    '<p class="small" style="line-height:1.7">'+daftar+'</p>'+
+    '<p class="small" style="line-height:1.7;background:var(--amber-soft,#fff7e0);border-radius:12px;padding:12px 14px">⚠️ <b>File ini berisi kunci login akun.</b> Simpan dan kirim hanya ke pemiliknya, jangan dibagikan publik. Isinya username, nama, jabatan, hak, hash password, dan tampilan/tema/warna tombol. <b>Data kegiatan tidak ikut</b> — data dipindah lewat backup/Terima Update. Gambar latar sendiri juga tidak ikut.</p>'+
+    '<div class="row"><button class="btn btn-primary" id="eksporAkunOk" type="button">⬇️ Unduh File Akun</button>'+
+    '<button class="btn" data-action="tutup-sheet" type="button">Batal</button></div>');
+  bindActions(document.getElementById("sheet"));
+  document.getElementById("eksporAkunOk").addEventListener("click",function(){
+    if(!wajibAdmin("mengekspor file akun")) return;
+    var paket=buatPaketFileAkun(users);
+    var namaFile=(users.length===1
+      ?"akun-daily-activities-"+users[0].username
+      :"semua-akun-daily-activities")+"-"+todayISO()+".json";
+    downloadBlob(new Blob([JSON.stringify(paket,null,2)],
+      {type:"application/json;charset=utf-8"}),namaFile);
+    addLog("Pengguna","File akun diekspor",
+      users.length+" akun anggota diekspor ke file akun ("+
+      users.map(function(x){return "@"+x.username;}).join(", ")+
+      "). Data kegiatan tidak ikut.");
+    toast("📤 File akun diunduh: "+namaFile);
+    closeSheet();
+  });
+}
+function validasiPaketFileAkun(paket){
+  if(!paket||typeof paket!=="object"||paket.format!==FORMAT_FILE_AKUN||
+     !Array.isArray(paket.akun)||!paket.akun.length||paket.akun.length>50)
+    return {error:"File itu bukan file akun Daily Activities. Pilih file akun hasil Ekspor File Akun dari Kelola Pengguna."};
+  var siap=[],ditolak=[],terlihat={};
+  paket.akun.forEach(function(a){
+    if(!a||typeof a!=="object"){ ditolak.push({username:"?",alasan:"isi akun tidak terbaca"}); return; }
+    var username=String(a.username||"").trim().toLowerCase();
+    if(username==="admin"){
+      ditolak.push({username:"admin",alasan:"akun admin bawaan tidak dipindah lewat file"}); return;
+    }
+    if(!/^[a-z0-9._-]{3,30}$/.test(username)){
+      ditolak.push({username:username||"?",alasan:"ID pengguna tidak valid"}); return;
+    }
+    if(terlihat[username]){
+      ditolak.push({username:username,alasan:"ID dobel di dalam file"}); return;
+    }
+    terlihat[username]=1;
+    var nama=String(a.nama||"").trim().slice(0,80);
+    var hash=String(a.passwordHash||"");
+    if(!nama||!hash){
+      ditolak.push({username:username,alasan:"nama atau kunci password kosong"}); return;
+    }
+    siap.push({username:username,nama:nama,
+      jabatan:String(a.jabatan||"").trim().slice(0,60),
+      jabatanDiubahPada:String(a.jabatanDiubahPada||""),
+      akses:a.akses==="lihat"?"lihat":"edit",
+      aktif:a.aktif!==false,
+      passwordHash:hash,
+      passwordHashFallback:String(a.passwordHashFallback||""),
+      tampilan:normalizeTampilan(a.tampilan)||tampilanBawaan()});
+  });
+  return {siap:siap,ditolak:ditolak};
+}
+function bolehImporAkun(){
+  /* Dari layar login (belum ada sesi) boleh — perangkat tujuan masih
+     kosong. Bila sudah login, hanya admin; lihat saja tidak bisa. */
+  return !currentUser()||bisaKelola();
+}
+function pilihFileAkun(){
+  if(!bolehImporAkun()){
+    toast("🔒 Impor file akun hanya dari layar login atau oleh admin di Kelola Pengguna."); return;
+  }
+  var inp=document.createElement("input");
+  inp.type="file"; inp.accept=".json,application/json";
+  inp.style.display="none";
+  document.body.appendChild(inp);
+  inp.addEventListener("change",function(){
+    var file=inp.files&&inp.files[0];
+    inp.remove();
+    if(!file) return;
+    if(file.size>2*1024*1024){
+      toast("⚠️ File terlalu besar untuk file akun (maks 2 MB). Itu mungkin file backup data, bukan file akun."); return;
+    }
+    file.text().then(function(teks){
+      var paket;
+      try{ paket=JSON.parse(teks); }
+      catch(e){ toast("⚠️ File tidak bisa dibaca. Pilih file akun Daily Activities (.json)."); return; }
+      pratinjauImporAkun(paket,file.name||"file akun");
+    }).catch(function(){
+      toast("⚠️ File tidak bisa dibaca. Coba pilih lagi file akunnya.");
+    });
+  });
+  inp.click();
+}
+function pratinjauImporAkun(paket,sumber){
+  if(!bolehImporAkun()){
+    toast("🔒 Impor file akun hanya dari layar login atau oleh admin di Kelola Pengguna."); return;
+  }
+  var hasil=validasiPaketFileAkun(paket);
+  if(hasil.error){ toast("⚠️ "+hasil.error); return; }
+  var siap=hasil.siap,ditolak=hasil.ditolak;
+  if(!siap.length){
+    toast("⚠️ Tidak ada akun yang bisa diimpor dari file itu"+
+      (ditolak.length?": "+ditolak.map(function(d){return "@"+d.username+" ("+d.alasan+")";}).join(", "):"")+".");
+    return;
+  }
+  var adaKonflik=siap.some(function(a){ return !!userByUsername(a.username); });
+  var baris=siap.map(function(a){
+    var lama=userByUsername(a.username);
+    return '<div class="item"><div class="row"><span class="ava-lg" style="width:44px;height:44px;font-size:15px">'+
+      esc(initials(a.nama))+'</span><div style="flex:1;min-width:170px"><h4>'+esc(a.nama)+'</h4>'+
+      '<div class="meta">@'+esc(a.username)+' · '+esc(a.jabatan||"Belum diisi")+
+      ' · hak '+(a.akses==="lihat"?"Lihat saja":"Edit")+(a.aktif?"":" · nonaktif")+
+      '<br>🎨 '+esc(labelTampilan(a.tampilan))+'</div></div>'+
+      (lama?'<span class="pill pill-amber">Sudah ada di perangkat ini</span>'
+           :'<span class="pill pill-green">Akun baru</span>')+'</div>'+
+      (lama?'<p class="small muted" style="line-height:1.65;margin-top:6px">ID @'+esc(a.username)+
+        ' sudah ada ('+esc(lama.nama)+'). Bila dilanjutkan, akun itu <b>diperbarui mengikuti file</b>: password, nama, jabatan, hak, dan tampilan diganti dari file. Data kegiatan akun itu di perangkat ini tidak dihapus.</p>':"")+
+      '</div>';
+  }).join("");
+  var barisDitolak=ditolak.length
+    ?'<p class="small" style="line-height:1.7">Tidak diimpor: '+
+      ditolak.map(function(d){return "@"+esc(d.username)+" ("+esc(d.alasan)+")";}).join(", ")+'.</p>':"";
+  openSheet(sheetHead("📥 Impor File Akun",
+    "Dari "+esc(sumber)+". Periksa akun yang akan masuk ke perangkat ini, lalu konfirmasi.")+
+    baris+barisDitolak+
+    '<p class="small" style="line-height:1.7;background:var(--green-soft);border-radius:12px;padding:12px 14px">Sesudah diimpor, login dengan <b>ID dan password yang sama</b> seperti di perangkat asal. <b>Data kegiatan tidak ikut file akun</b> — sesudah login, pakai Terima Update dari file backup bila datanya mau ikut dipindah.</p>'+
+    '<div class="row"><button class="btn btn-primary" id="imporAkunOk" type="button">'+
+    (adaKonflik?"📥 Impor / Perbarui Akun":"📥 Impor Akun")+'</button>'+
+    '<button class="btn" data-action="tutup-sheet" type="button">Batal</button></div>');
+  bindActions(document.getElementById("sheet"));
+  document.getElementById("imporAkunOk").addEventListener("click",function(){
+    terapkanImporAkun(siap);
+  });
+}
+function terapkanImporAkun(siap){
+  if(!bolehImporAkun()){
+    toast("🔒 Impor file akun hanya dari layar login atau oleh admin di Kelola Pengguna."); return;
+  }
+  var baru=0,diperbarui=0;
+  siap.forEach(function(a){
+    var lama=userByUsername(a.username);
+    if(lama){
+      lama.nama=a.nama; lama.jabatan=a.jabatan;
+      lama.jabatanDiubahPada=a.jabatanDiubahPada||new Date().toISOString();
+      lama.akses=a.akses; lama.aktif=a.aktif; lama.utama=false;
+      lama.passwordHash=a.passwordHash;
+      lama.passwordHashFallback=a.passwordHashFallback;
+      lama.tampilan=a.tampilan;
+      diperbarui++;
+    }else{
+      authStore.users.push({username:a.username,nama:a.nama,jabatan:a.jabatan,
+        jabatanDiubahPada:a.jabatanDiubahPada||new Date().toISOString(),
+        aktif:a.aktif,akses:a.akses,utama:false,
+        passwordHash:a.passwordHash,passwordHashFallback:a.passwordHashFallback,
+        tampilan:a.tampilan});
+      baru++;
+    }
+  });
+  saveAuth();
+  var pelaku=currentUser();
+  addLog("Pengguna","File akun diimpor",
+    siap.length+" akun dari file akun ("+
+    siap.map(function(a){return "@"+a.username;}).join(", ")+"): "+
+    baru+" baru, "+diperbarui+" diperbarui. Data kegiatan tidak ikut.",
+    pelaku?{}:{username:"-",nama:"Layar login",jabatan:"-"});
+  closeSheet();
+  toast("✅ Akun masuk: "+baru+" baru"+(diperbarui?", "+diperbarui+" diperbarui":"")+
+    ". Login dengan ID dan password yang sama.");
+  if(!currentUser()){
+    render();
+    var inpUser=document.querySelector('#formLogin [name="username"]');
+    var inpPw=document.getElementById("loginPassword");
+    if(inpUser&&siap.length) inpUser.value=siap[0].username;
+    if(inpPw) inpPw.focus();
+  }else{
+    render();
+  }
+}
+
 function viewLogin(){
   return '<div class="login-wrap"><div class="login-card">'+
     '<div class="login-mark" aria-hidden="true">✅</div>'+
@@ -5033,6 +5252,9 @@ function viewLogin(){
     '<button class="pw-toggle" type="button" id="pwToggle">Lihat</button></span></label>'+
     '<button class="btn btn-primary btn-block" type="submit" style="min-height:50px;font-size:15.5px">Masuk</button>'+
     '</form>'+
+    '<div style="margin-top:16px;text-align:center">'+
+    '<button class="btn btn-block" data-action="impor-akun" type="button">📥 Punya file akun? Impor di sini</button>'+
+    '<p class="small muted" style="line-height:1.65;margin-top:8px">Akun dibuat admin di perangkat lain? Impor file akunnya di sini, lalu login dengan ID dan password yang sama. Data kegiatan tidak ikut file akun.</p></div>'+
     '</div></div>';
 }
 function viewInfoLogin(){
@@ -5074,6 +5296,10 @@ function viewKelolaPengguna(){
     emptyState("🔒","Hanya untuk admin","Kelola Pengguna hanya bisa dibuka oleh akun admin berhak edit. Akun anggota dan akun lihat saja tidak bisa mengubah hak akses, menghapus akun, atau menaikkan diri menjadi admin.");
   var html='<h2 class="view-title">Kelola Pengguna</h2>'+
     '<p class="view-sub">'+authStore.users.length+' ID terdaftar di perangkat ini. Pengguna baru bisa langsung login lokal setelah ditambah, mulai dengan data pribadi kosong. Hak <b>Edit</b> bisa menambah/mengubah data sendiri (hapus &amp; reset tetap hanya admin); hak <b>Lihat saja</b> hanya melihat, memfilter, dan mengekspor. Admin utama selalu akses penuh dan tidak bisa dihapus/diturunkan/diubah haknya.</p>';
+  html+='<div class="card"><h3>📤📥 Pindah Akun Antar Perangkat</h3>'+
+    '<p class="small" style="line-height:1.7">Akun anggota hanya dikenal perangkat tempat dibuat. Ekspor file akun di sini, kirim ke perangkat tujuan (mis. HP), lalu di sana tekan <b>📥 Punya file akun? Impor di sini</b> di layar login. Sesudahnya ID dan password yang sama bisa login di perangkat itu. File berisi kunci login — kirim hanya ke pemiliknya, jangan dibagikan publik. <b>Data kegiatan tidak ikut</b> file akun; data dipindah lewat backup/Terima Update. Akun admin bawaan tidak dipindah lewat file.</p>'+
+    '<div class="row"><button class="btn btn-primary" data-action="ekspor-semua-akun" type="button">📤 Ekspor Semua Akun</button>'+
+    '<button class="btn" data-action="impor-akun" type="button">📥 Impor File Akun</button></div></div>';
   html+='<div class="card"><h3>👥 Daftar Pengguna <span class="spacer"></span>'+
     '<button class="btn btn-primary btn-sm" data-action="tambah-pengguna" type="button">＋ Tambah ID</button></h3>'+
     authStore.users.map(function(u){
@@ -5089,6 +5315,7 @@ function viewKelolaPengguna(){
         '<div class="actions">'+
         '<button class="btn btn-sm" data-action="edit-pengguna" data-id="'+esc(u.username)+'" type="button">✏️ Edit</button>'+
         '<button class="btn btn-sm" data-action="tampilan-pengguna" data-id="'+esc(u.username)+'" type="button">🎨 Tampilan</button>'+
+        (!u.utama?'<button class="btn btn-sm" data-action="ekspor-akun" data-id="'+esc(u.username)+'" type="button">📤 File Akun</button>':"")+
         '<button class="btn btn-sm" data-action="reset-password" data-id="'+esc(u.username)+'" type="button">🔑 Reset Password</button>'+
         (!u.utama&&!me?'<button class="btn btn-sm btn-danger" data-action="reset-data-pengguna" data-id="'+esc(u.username)+'" type="button">🗑️ Reset Data</button>':"")+
         (!u.utama&&!me?'<button class="btn btn-sm btn-danger" data-action="hapus-pengguna" data-id="'+esc(u.username)+'" type="button">🗑️ Hapus</button>':"")+
@@ -5633,6 +5860,9 @@ function handleAction(b){
   }
   else if(act==="tampilan-saya"){ var uSaya=currentUser(); if(uSaya) formTampilan(uSaya.username); }
   else if(act==="tampilan-pengguna") formTampilan(id);
+  else if(act==="ekspor-akun") eksporFileAkun(id);
+  else if(act==="ekspor-semua-akun") eksporFileAkun(null);
+  else if(act==="impor-akun") pilihFileAkun();
   else if(act==="tambah-pengguna") formPengguna(null);
   else if(act==="edit-pengguna") formPengguna(userByUsername(id));
   else if(act==="reset-password") formResetPassword(userByUsername(id));
