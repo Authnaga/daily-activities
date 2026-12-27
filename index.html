@@ -506,7 +506,7 @@ body.gelap .cal button.day .ket-libur-nasional{color:#ff8a80}
    log sama sekali, pencatatan log tetap jalan. Real kosong: pertama dibuka tanpa data contoh sama
    sekali. Semua data lokal di perangkat (localStorage), offline
    penuh tanpa CDN/font eksternal. */
-var APP_VERSION = "1.5.20";
+var APP_VERSION = "1.5.21";
 var LS_KEY = "daily-activities-v1";
 var LS_SNAP = "daily-activities-snapshots-v1";
 /* Pola kunci data per akun. Admin = kunci lama persis (data lama
@@ -3781,7 +3781,7 @@ function laporanSiap(){
 function viewLaporan(){
   var sel=pilihanLaporan();
   var html='<h2 class="view-title">Laporan &amp; Ekspor</h2>'+
-    '<p class="view-sub">Laporan Desain A Formal Kop Hijau untuk satu tanggal, rentang tanggal, atau banyak tanggal, plus ringkasan WhatsApp, Excel/CSV, ZIP foto, dan Minta PPT ke Nagisa.</p>'+
+    '<p class="view-sub">Laporan Desain A Formal Kop Hijau untuk satu tanggal, rentang tanggal, atau banyak tanggal, plus ringkasan WhatsApp, Excel/CSV, ZIP foto, dan Kirim JSON Mingguan ke Ethéa.</p>'+
     '<div class="card"><h3>🗓️ Tanggal Laporan</h3>'+
     '<div class="seg">'+
     [["satu","Satu Tanggal"],["rentang","Rentang Tanggal"],["banyak","Banyak Tanggal"]].map(function(m){
@@ -3820,8 +3820,8 @@ function viewLaporan(){
     '<div class="row">'+
     '<button class="btn btn-primary" data-action="ekspor-pdf" type="button">🖨️ Cetak / PDF</button>'+
     '<button class="btn" data-action="ekspor-word" type="button">📝 Word (.docx)</button></div>'+
-    '<div class="row" style="margin-top:10px"><button class="btn btn-block" data-action="minta-ppt" type="button" style="background:#ea580c;border-color:#ea580c;color:#fff;min-height:48px;font-size:15px">📊 Minta PPT ke Nagisa</button></div>'+
-    '<p class="small muted" style="margin-top:8px;line-height:1.6">Paket laporan tanggal terpilih saja yang dibuat untuk dikirim ke Nagisa; PPT-nya nanti dibuatkan di Google Slides.</p>'+
+    '<div class="row" style="margin-top:10px"><button class="btn btn-block" data-action="minta-ppt" type="button" style="background:#ea580c;border-color:#ea580c;color:#fff;min-height:48px;font-size:15px">📊 Kirim JSON Mingguan ke Ethéa</button></div>'+
+    '<p class="small muted" style="margin-top:8px;line-height:1.6">Paket JSON laporan tanggal terpilih saja yang dibuat untuk dikirim ke Ethéa; PPT mingguan 7 slide-nya nanti dibuatkan di Canva.</p>'+
     '<hr class="sep"><div id="laporanPreview" style="border:1px solid var(--line);border-radius:12px;padding:16px;overflow:auto">'+
     (sel.ok?laporanHTML(sel):'<p class="small" style="color:var(--red)">'+esc(sel.pesan)+'</p>')+'</div></div>'+
     '<div class="card"><h3>💬 Ringkasan WhatsApp</h3>'+
@@ -4219,10 +4219,10 @@ function eksporZIP(){
   });
 }
 
-/* ================= MINTA PPT KE NAGISA =================
+/* ================= KIRIM JSON MINGGUAN KE ETHÉA =================
    Satu paket JSON berisi laporan tanggal terpilih saja (mengikuti
    mode Satu/Rentang/Banyak Tanggal yang sama dengan ekspor lain),
-   untuk dikirim pengguna sendiri ke Nagisa. Tanpa server/URL baru,
+   untuk dikirim pengguna sendiri ke Ethéa. Tanpa server/URL baru,
    tanpa total jam. Tanggal kosong tetap tercatat sebagai kosong;
    bila total aktivitas 0, paket tidak dibuat. */
 function buatPaketPPT(sel){
@@ -4267,13 +4267,13 @@ function buatPaketPPT(sel){
     .sort(function(x,y){return y.jumlah-x.jumlah||x.kategori.localeCompare(y.kategori);});
   var modeLabel=sel.mode==="satu"?"Satu Tanggal":sel.mode==="banyak"?"Banyak Tanggal":"Rentang Tanggal";
   return {
-    paket:"minta-ppt-nagisa", versiPaket:1, sistem:"Daily Activities",
+    paket:"kirim-json-mingguan-ethea", versiPaket:2, sistem:"Daily Activities",
     jenisLaporan:sel.judul+" ("+modeLabel+")",
     judul:sel.judul+" · "+sel.label,
     periode:sel.label,
     dibuatPada:new Date().toISOString(),
-    templateSlide:["Cover: rentang tanggal · PIC","Angka kunci: aktivitas · kategori · tindak lanjut","Timeline kegiatan per hari","Hasil kegiatan utama","Kendala & tindak lanjut","Rekap per kategori","Kesimpulan hari/periode"],
-    instruksi:"Buatkan PPT yang bagus dari data laporan ini mengikuti templateSlide, upload ke Google Slides, kirim link Slides + file PPTX editable.",
+    templateSlide:["Cover: periode · PIC","Angka kunci minggu","Timeline kegiatan per hari","Hasil kegiatan utama","Rekap per kategori","Tindak lanjut","Kesimpulan minggu"],
+    instruksi:"Buatkan PPT mingguan 7 slide di Canva dari data laporan ini mengikuti templateSlide, lalu kirim link Canva-nya.",
     data:{
       modeTanggal:sel.mode, modeLabel:modeLabel,
       tanggalTerpilih:sel.dates.slice(),
@@ -4293,18 +4293,18 @@ function mintaPPT(){
   var sel=laporanSiap(); if(!sel) return;
   var paket=buatPaketPPT(sel);
   if(!paket.data.ringkasan.totalAktivitas){
-    toast("Tidak ada aktivitas pada tanggal terpilih, paket PPT tidak dibuat."); return;
+    toast("Tidak ada aktivitas pada tanggal terpilih, paket JSON mingguan tidak dibuat."); return;
   }
-  var nama="MintaPPT_DailyActivities_"+sel.slug+"_"+todayISO()+".json";
+  var nama="KirimJSONMingguan_DailyActivities_"+sel.slug+"_"+todayISO()+".json";
   var blob=new Blob([JSON.stringify(paket,null,2)],{type:"application/json;charset=utf-8"});
-  addLog("Ekspor","Paket Minta PPT dibuat",
-    paket.data.ringkasan.totalAktivitas+" aktivitas "+sel.label+" dibuat sebagai paket JSON untuk Nagisa ("+nama+").");
-  var pesan="Paket laporan dibuat. Kirim file ini ke Nagisa, nanti PPT-nya dibuatkan di Google Slides.";
+  addLog("Ekspor","Paket JSON mingguan dibuat",
+    paket.data.ringkasan.totalAktivitas+" aktivitas "+sel.label+" dibuat sebagai paket JSON mingguan untuk Ethéa ("+nama+").");
+  var pesan="Paket JSON mingguan dibuat. Kirim file ini ke Ethéa, nanti PPT mingguan 7 slide-nya dibuatkan di Canva.";
   var unduh=function(){ downloadBlob(blob,nama); toast(pesan); };
   try{
     var file=new File([blob],nama,{type:"application/json"});
     if(navigator.canShare&&navigator.share&&navigator.canShare({files:[file]})){
-      navigator.share({files:[file],title:"Minta PPT ke Nagisa — Daily Activities",
+      navigator.share({files:[file],title:"Kirim JSON Mingguan ke Ethéa — Daily Activities",
         text:pesan}).then(function(){ toast(pesan); }).catch(unduh);
       return;
     }
