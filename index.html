@@ -444,12 +444,12 @@ body.gelap .lock-banner{color:#f5d78e;border-color:#8a6d1f}
 body.gelap .err-box,body.gelap .login-err{border-color:#7a4438}
 body.gelap #toast{background:#0d1114;border:1px solid var(--line)}
 @media print{html{zoom:1}}
-/* Libur nasional kalender (v1.5.18, arahan ro 26 Dec 2026):
-   tanggal merah bold merah berketerangan seperti Rencana Kerja,
+/* Libur nasional kalender (v1.5.18, koreksi ro 27 Dec 2026):
+   tanggal merah TULISANNYA saja yang merah (angka + keterangan);
+   border/latar/titik merah hanya libur yang ro nyatakan manual.
    TANPA Sabtu-Minggu bold merah; hari ini bold hitam. */
 .cal button.day .tgl-num{display:block}
 .cal button.day .ket-libur-nasional{display:block;font-size:9px;line-height:1.15;font-weight:700;color:#c62828;margin-top:2px;padding:0 2px;overflow-wrap:break-word}
-.cal button.day.libur-nasional{border-color:#c62828}
 .cal button.day.libur-nasional .tgl-num{color:#c62828;font-weight:900}
 .cal button.day.hari-ini{background:#fff;color:#000;font-weight:900;border:2px solid #111}
 .cal button.day.hari-ini .tgl-num{color:#000;font-weight:900}
@@ -505,7 +505,7 @@ body.gelap .cal button.day .ket-libur-nasional{color:#ff8a80}
    log sama sekali, pencatatan log tetap jalan. Real kosong: pertama dibuka tanpa data contoh sama
    sekali. Semua data lokal di perangkat (localStorage), offline
    penuh tanpa CDN/font eksternal. */
-var APP_VERSION = "1.5.18";
+var APP_VERSION = "1.5.19";
 var LS_KEY = "daily-activities-v1";
 var LS_SNAP = "daily-activities-snapshots-v1";
 /* Pola kunci data per akun. Admin = kunci lama persis (data lama
@@ -2940,15 +2940,17 @@ function viewKalender(){
     var iso=toISO(d), day=getDay(iso);
     var cls="day";
     if(d.getMonth()!==bl) cls+=" luar";
-    /* Warna per jenis hari (ro 24 Dec 2026): libur merah,
-       Daily Report biru, terisi lainnya hijau. Libur menang
-       atas Daily Report, titik biru kedua tetap ditampilkan. */
+    /* Warna per jenis hari (ro 24 Dec 2026, koreksi 27 Dec 2026):
+       border/latar/titik merah HANYA libur yang ro nyatakan manual;
+       tanggal merah nasional tulisannya saja yang merah, bordernya
+       mengikuti jenis hari lain (Daily Report biru, terisi hijau,
+       belum diisi biasa). Libur manual menang atas Daily Report,
+       titik biru kedua tetap ditampilkan. */
     var liburManual=!!(day&&day.libur);
     var liburNas=keteranganLiburNasional(iso);
-    var libur=liburManual||!!liburNas;
     var penandaDR=!!(day&&cariDailyReport(day.aktivitas||[]));
     var terisi=!!(day&&day.aktivitas.length);
-    if(libur) cls+=" libur";
+    if(liburManual) cls+=" libur";
     else if(penandaDR) cls+=" daily-report";
     else if(day&&day.terkunci) cls+=" selesai";
     else if(terisi) cls+=" terisi";
@@ -2956,12 +2958,12 @@ function viewKalender(){
     if(day&&day.terkunci) cls+=" terkunci";
     if(iso===todayISO()) cls+=" hari-ini";
     var titik="";
-    if(libur) titik+='<span class="dot dot-merah"></span>';
+    if(liburManual) titik+='<span class="dot dot-merah"></span>';
     if(penandaDR) titik+='<span class="dot dot-biru"></span>';
-    if(!libur&&!penandaDR&&(terisi||(day&&day.terkunci))) titik='<span class="dot dot-hijau"></span>';
+    if(!liburManual&&!penandaDR&&(terisi||(day&&day.terkunci))) titik='<span class="dot dot-hijau"></span>';
     if(!titik) titik='<span class="dot"></span>';
-    var jenis=liburNas?(liburNas+(penandaDR?", Daily Report":""))
-      :libur?(penandaDR?"libur dan Daily Report":"libur")
+    var jenis=liburNas?(liburNas+(liburManual?", libur ditandai":"")+(penandaDR?", Daily Report":""))
+      :liburManual?(penandaDR?"libur dan Daily Report":"libur")
       :(penandaDR?"Daily Report":(terisi?"terisi":"belum diisi"));
     sel+='<button type="button" class="'+cls+'" data-action="kal-klik" data-tgl="'+iso+'" aria-label="'+
       esc(fmtTgl(iso)+" — "+jenis+(day&&day.terkunci?", terkunci":""))+'">'+
@@ -2970,7 +2972,7 @@ function viewKalender(){
       (liburNas?'<span class="ket-libur-nasional">'+esc(liburNas)+'</span>':"")+'</button>';
   }
   var html='<h2 class="view-title">Kalender &amp; Riwayat</h2>'+
-    '<p class="view-sub">Klik tanggal untuk membuka laporan hari itu. Tanggal merah bold merah = libur nasional/cuti bersama, biru = Daily Report, hijau = terisi kegiatan lain, hari ini bold hitam.</p>'+
+    '<p class="view-sub">Klik tanggal untuk membuka laporan hari itu. Tulisan merah = libur nasional/cuti bersama, border merah = libur yang kamu tandai, biru = Daily Report, hijau = terisi kegiatan lain, hari ini bold hitam.</p>'+
     '<div class="card"><div class="cal-head">'+
     '<button class="navbtn" data-action="kal-geser" data-n="-1" type="button" aria-label="Bulan sebelumnya">‹</button>'+
     '<b>'+BULAN[bl]+' '+th+'</b>'+
@@ -2981,7 +2983,8 @@ function viewKalender(){
     '<span><i style="background:var(--green2)"></i>Terisi</span>'+
     '<span><i style="background:#cfd8cc"></i>Belum diisi</span>'+
     '<span>🔒 Terkunci</span>'+
-    '<span><i style="background:#c62828"></i><b style="color:#c62828">Tanggal merah</b> = libur nasional/cuti bersama</span></div></div>';
+    '<span><b style="color:#c62828">Tulisan merah</b> = libur nasional/cuti bersama</span>'+
+    '<span><i style="background:#fff;border:2px solid #c0392b"></i>Border merah = libur yang kamu tandai</span></div></div>';
   html+='<div class="card"><h3>🔎 Cari Riwayat</h3><div class="form-grid">'+
     fld("Kata kunci",'<input type="text" id="cariInp" value="'+esc(cariKata)+'" placeholder="Nama kegiatan, lokasi, hasil…">')+
     fld("Kategori",'<select id="filterKatSel">'+["Semua"].concat(daftarKategori()).map(function(k){
