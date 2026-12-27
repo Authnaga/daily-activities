@@ -253,6 +253,7 @@ textarea.wa-text{width:100%;border:1px solid var(--line);border-radius:11px;padd
 .rpt .ringkas b{display:block;font-size:16pt;color:#177245}
 .rpt .ringkas span{font-size:9.5pt;color:#5a6a55;font-family:Arial,sans-serif}
 .rpt img.foto{max-width:100%;max-height:70mm;border-radius:6px;margin:6px 0}
+.rpt td img.foto-hasil{display:block;width:180px;max-width:100%;max-height:45mm;object-fit:cover;border-radius:6px;margin-top:6px}
 .rpt .ttd{margin-top:26px;text-align:right;font-size:11.5pt}
 .rpt .kaki{margin-top:20px;font-size:9.5pt;color:#77836f;border-top:1px solid #d8e2d4;padding-top:7px;font-family:Arial,sans-serif}
 
@@ -505,7 +506,7 @@ body.gelap .cal button.day .ket-libur-nasional{color:#ff8a80}
    log sama sekali, pencatatan log tetap jalan. Real kosong: pertama dibuka tanpa data contoh sama
    sekali. Semua data lokal di perangkat (localStorage), offline
    penuh tanpa CDN/font eksternal. */
-var APP_VERSION = "1.5.19";
+var APP_VERSION = "1.5.20";
 var LS_KEY = "daily-activities-v1";
 var LS_SNAP = "daily-activities-snapshots-v1";
 /* Pola kunci data per akun. Admin = kunci lama persis (data lama
@@ -546,7 +547,7 @@ var CHECKLIST_DEF = [
   ["tindak","Tindak lanjut","Selesaikan satu tugas di tab Tindak Lanjut: tugas tercoret bertanggal selesai dan tidak membuat aktivitas baru hari ini; coba juga tambah tugas langsung, ubah status Belum/Berjalan/Selesai/Dibatalkan, filter, Buka Lagi, dan Bersihkan Kartu Tindak Lanjut Lama bila tombolnya muncul (kartu lama hilang, tugasnya tetap)."],
   ["kalender","Kalender & pencarian","Klik tanggal di kalender, lalu cari kegiatan dengan kata kunci. Warna tanggal: merah hari libur, biru Daily Report, hijau terisi kegiatan lain, abu belum diisi."],
   ["autosave","Data tersimpan","Tutup lalu buka lagi aplikasi, data terakhir tetap ada."],
-  ["pdf","Laporan PDF (cetak)","Unduh/cetak laporan harian PDF dan buka hasilnya."],
+  ["pdf","Laporan PDF (cetak)","Unduh/cetak laporan harian PDF dan buka hasilnya. Foto absen dan foto kegiatan tampil di kolom Hasil barisnya, tidak dobel di Lampiran."],
   ["word","Laporan Word","Unduh laporan Word (.docx) dan buka hasilnya."],
   ["wa","Ringkasan WhatsApp","Salin ringkasan lalu tempel di WhatsApp."],
   ["excel","Excel / CSV","Unduh Excel dan CSV, buka hasilnya."],
@@ -3346,7 +3347,7 @@ function blokPenutupDOCX(u){
     before:220,after:0,borderTop:{sz:4,color:"D8E2D4"}});
   return blocks;
 }
-function ukuranGambarDOCX(bytes,ext){
+function ukuranGambarDOCX(bytes,ext,maxWInci,maxHMm){
   var w=0,h=0;
   try{
     if(ext==="png"&&bytes.length>24){
@@ -3367,11 +3368,11 @@ function ukuranGambarDOCX(bytes,ext){
     }
   }catch(e){ w=0; h=0; }
   if(!w||!h){ w=800; h=600; }
-  var maxW=6.5*914400, maxH=(70/25.4)*914400, skala=Math.min(maxW/w,maxH/h);
+  var maxW=(maxWInci||6.5)*914400, maxH=((maxHMm||70)/25.4)*914400, skala=Math.min(maxW/w,maxH/h);
   return {cx:Math.round(w*skala),cy:Math.round(h*skala)};
 }
-function runGambarDOCX(img){
-  var u=ukuranGambarDOCX(img.bytes,img.ext);
+function runGambarDOCX(img,maxWInci,maxHMm){
+  var u=ukuranGambarDOCX(img.bytes,img.ext,maxWInci,maxHMm);
   return {img:{bytes:img.bytes,ext:img.ext,cx:u.cx,cy:u.cy}};
 }
 
@@ -3843,11 +3844,14 @@ function tabelAktivitasHTML(acts){
           :'<br><span style="color:#5a6a55">'+fmtDurasi(durasiMenit(a))+'</span>')+'</td>'+
         '<td><b>'+esc(a.nama)+'</b><br><span style="color:#5a6a55">'+esc(a.kategori)+
         (a.lokasi?'<br>'+esc(a.lokasi):'')+'</span></td>'+
-        '<td>'+(a.hasil?esc(a.hasil):'—')+
+        '<td>'+(a.hasil?esc(a.hasil):(a.foto?'':'—'))+
         (a.kendala?'<br><b>Kendala:</b> '+esc(a.kendala):'')+
         (a.tindakLanjut?'<br><b>Tindak lanjut:</b> '+esc(a.tindakLanjut)+
           (a.tindakTarget?' (target '+esc(fmtTglSingkat(a.tindakTarget))+')':'')+
-          (a.tindakSelesai?' — tuntas':''):'')+'</td>'+
+          (a.tindakSelesai?' — tuntas':''):'')+
+        (a.foto?(((a.lampiranTipe&&a.lampiranTipe.indexOf("image/")===0)||lampiranGambar(a.foto))
+          ? '<img class="foto-hasil" src="'+a.foto+'" alt="Foto '+esc(a.nama)+'">'
+          : '<br>📎 '+esc(a.lampiranNama||"Lampiran berkas")+' (berkas terlampir di sistem, tidak tertanam di laporan ini)'):'')+'</td>'+
         '<td>'+esc(a.status)+'</td></tr>';
     }).join("")+'</tbody></table>';
 }
@@ -3887,8 +3891,8 @@ function laporanHTML(sel){
       html+='<p>'+(multi?'Tidak ada aktivitas tercatat.':'Belum ada aktivitas tercatat pada tanggal ini.')+'</p>';
     }else{
       html+=tabelAktivitasHTML(acts);
-      var berfoto=acts.filter(function(a){return a.foto;});
-      if(d&&(d.lampiranBlob||d.lampiranData)) berfoto=berfoto.concat([{mulai:"",nama:"Lampiran hari ini",foto:d.lampiranUrl||d.lampiranData,lampiranNama:d.lampiranNama,lampiranTipe:d.lampiranTipe}]);
+      var berfoto=[];
+      if(d&&(d.lampiranBlob||d.lampiranData)) berfoto.push({mulai:"",nama:"Lampiran hari ini",foto:d.lampiranUrl||d.lampiranData,lampiranNama:d.lampiranNama,lampiranTipe:d.lampiranTipe});
       if(berfoto.length){
         html+='<h2>Lampiran'+(multi?' · '+esc(fmtTglSingkat(tgl)):'')+'</h2>'+berfoto.map(function(a){
           return '<p><b>'+esc(a.mulai?a.mulai.replace(":", ".")+" · ":"")+esc(a.nama)+'</b></p>'+
@@ -3987,10 +3991,13 @@ function tabelAktivitasDOCX(acts){
       var keg=[{p:[{t:a.nama,b:true,sz:11}],after:20},
         {p:[{t:a.kategori,sz:10.5,color:"5A6A55"}],after:20}];
       if(a.lokasi) keg.push({p:[{t:a.lokasi,sz:10.5,color:"5A6A55"}],after:40});
-      var hasil=[{p:[{t:a.hasil||"—",sz:11}],after:20}];
+      var hasil=a.hasil?[{p:[{t:a.hasil,sz:11}],after:20}]:[];
       if(a.kendala) hasil.push({p:[{t:"Kendala: ",b:true,sz:11},{t:a.kendala,sz:11}],after:20});
       if(a.tindakLanjut) hasil.push({p:[{t:"Tindak lanjut: ",b:true,sz:11},
         {t:a.tindakLanjut+(a.tindakTarget?" (target "+fmtTglSingkat(a.tindakTarget)+")":"")+(a.tindakSelesai?" — tuntas":""),sz:11}],after:40});
+      if(a.__docxImg) hasil.push({p:[runGambarDOCX(a.__docxImg,2.9,45)],after:40});
+      else if(a.foto) hasil.push({p:[{t:"📎 "+(a.lampiranNama||"Lampiran berkas")+" (berkas terlampir di sistem, tidak tertanam di laporan ini)",sz:11}],after:40});
+      if(!hasil.length) hasil.push({p:[{t:"—",sz:11}],after:40});
       return [jam,keg,hasil,[{p:[{t:a.status,sz:11}],after:40}]];
     })}};
 }
@@ -4020,9 +4027,7 @@ function laporanDOCX(sel){
       blocks.push({p:[{t:multi?"Tidak ada aktivitas tercatat.":"Belum ada aktivitas tercatat pada tanggal ini."}]});
     }else{
       blocks.push(tabelAktivitasDOCX(acts));
-      var berfoto=acts.filter(function(a){return a.foto;}).map(function(a){
-        return {mulai:a.mulai,nama:a.nama,img:a.__docxImg||null,
-          lampiranNama:a.lampiranNama};});
+      var berfoto=[];
       if(d&&(d.lampiranBlob||d.lampiranData)) berfoto.push({mulai:"",nama:"Lampiran hari ini",
         img:d.__docxImg||null,lampiranNama:d.lampiranNama});
       if(berfoto.length){
@@ -4111,8 +4116,12 @@ function barisData(sel){
   sel.dates.forEach(function(t){ terpilih[t]=1; });
   return semuaAktivitas().filter(function(x){ return terpilih[x.tgl]; }).map(function(x){
     var a=x.a;
+    var hasilData=a.hasil||"";
+    if(a.foto) hasilData+=(hasilData?"\n":"")+(((a.lampiranTipe&&a.lampiranTipe.indexOf("image/")===0)||lampiranGambar(a.foto))
+      ? "📷 Foto terlampir di sistem (lihat laporan PDF/Word atau ZIP foto)"
+      : "📎 Lampiran: "+(a.lampiranNama||"berkas terlampir di sistem"));
     return [x.tgl,a.mulai,a.selesai||"",(a.titikWaktu||!a.selesai)?"—":fmtDurasi(durasiMenit(a)),a.kategori,a.nama,a.lokasi,
-      a.hasil,a.kendala,a.tindakLanjut,a.tindakTarget,
+      hasilData,a.kendala,a.tindakLanjut,a.tindakTarget,
       a.tindakLanjut?(a.tindakSelesai?"Tuntas":"Belum tuntas"):"",a.status];
   });
 }
