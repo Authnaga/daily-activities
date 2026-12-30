@@ -248,6 +248,7 @@ textarea.wa-text{width:100%;border:1px solid var(--line);border-radius:11px;padd
 .rpt table{width:100%;border-collapse:collapse;font-size:11pt}
 .rpt th{background:#14532d;color:#fff;text-align:left;padding:7px 8px;font-family:Arial,sans-serif;font-size:10pt}
 .rpt td{border-bottom:1px solid #d8e2d4;padding:7px 8px;vertical-align:top}
+.rpt tr.pembatas td{background:#e7f2e9;color:#14532d;font-weight:bold;font-family:Arial,sans-serif;font-size:10.5pt;letter-spacing:.04em;border-top:2px solid #177245;border-bottom:1.5px solid #cfe3d4;padding:8px}
 .rpt .ringkas{display:flex;flex-wrap:wrap;gap:10px;margin:12px 0}
 .rpt .ringkas div{flex:1;min-width:92px;border:1.5px solid #cfe3d4;border-radius:8px;padding:9px;text-align:center}
 .rpt .ringkas b{display:block;font-size:16pt;color:#177245}
@@ -506,7 +507,7 @@ body.gelap .cal button.day .ket-libur-nasional{color:#ff8a80}
    log sama sekali, pencatatan log tetap jalan. Real kosong: pertama dibuka tanpa data contoh sama
    sekali. Semua data lokal di perangkat (localStorage), offline
    penuh tanpa CDN/font eksternal. */
-var APP_VERSION = "1.5.24";
+var APP_VERSION = "1.5.25";
 var LS_KEY = "daily-activities-v1";
 var LS_SNAP = "daily-activities-snapshots-v1";
 /* Pola kunci data per akun. Admin = kunci lama persis (data lama
@@ -3271,6 +3272,17 @@ function docxTabel(t,ctx){
     }).join("")+'</w:tr>';
   }
   (t.rows||[]).forEach(function(row){
+    if(row&&row.pembatas){
+      var totalW=t.widths.reduce(function(s,w){return s+w;},0);
+      xml+='<w:tr><w:tc><w:tcPr><w:tcW w:w="'+totalW+'" w:type="dxa"/>'+
+        '<w:gridSpan w:val="'+t.widths.length+'"/>'+
+        '<w:shd w:val="clear" w:color="auto" w:fill="E7F2E9"/>'+
+        '<w:tcBorders><w:top w:val="single" w:sz="12" w:space="0" w:color="177245"/></w:tcBorders>'+
+        '<w:vAlign w:val="center"/></w:tcPr>'+
+        docxPara({p:[{t:row.pembatas,b:true,sz:10.5,color:"14532D",font:"Arial"}],after:40},ctx)+
+        '</w:tc></w:tr>';
+      return;
+    }
     xml+='<w:tr>'+row.map(function(sel,i){ return docxSel(sel,t.widths[i],ctx,false,!!t.ringkas); }).join("")+'</w:tr>';
   });
   return xml+'</w:tbl><w:p><w:pPr><w:spacing w:after="60"/></w:pPr></w:p>';
@@ -3848,12 +3860,16 @@ function viewLaporan(){
   return html;
 }
 function tabelAktivitasHTML(acts){
+  /* Arahan ro 30 Dec 2026: keterangan kecil di bawah jam dihapus;
+     aktivitas tanpa waktu di bawah diberi pembatas "Aktivitas Hari Ini". */
+  var pembatasSudah=false;
   return '<table><thead><tr><th style="width:15%">Jam</th><th style="width:24%">Kegiatan</th>'+
     '<th>Hasil</th><th style="width:14%">Status</th></tr></thead><tbody>'+
     acts.map(function(a){
-      return '<tr><td>'+(a.tanpaWaktu?"":esc(fmtJam(a))+
-        ((a.titikWaktu||!a.selesai)?'<br><span style="color:#5a6a55">satu jam saja</span>'
-          :'<br><span style="color:#5a6a55">'+fmtDurasi(durasiMenit(a))+'</span>'))+'</td>'+
+      var pembatas="";
+      if(a.tanpaWaktu&&!pembatasSudah){ pembatasSudah=true;
+        pembatas='<tr class="pembatas"><td colspan="4">Aktivitas Hari Ini</td></tr>'; }
+      return pembatas+'<tr><td>'+(a.tanpaWaktu?"":esc(fmtJam(a)))+'</td>'+
         '<td><b>'+esc(a.nama)+'</b><br><span style="color:#5a6a55">'+esc(a.kategori)+
         (a.lokasi?'<br>'+esc(a.lokasi):'')+'</span></td>'+
         '<td>'+(a.hasil?esc(a.hasil):(a.foto?'':'—'))+
@@ -3943,7 +3959,9 @@ function laporanHTML(sel){
   return html;
 }
 function barisWAktivitas(acts,baris){
+  var pembatasSudah=false;
   acts.forEach(function(a,i){
+    if(a.tanpaWaktu&&!pembatasSudah){ pembatasSudah=true; baris.push("","*Aktivitas Hari Ini*"); }
     baris.push((i+1)+". "+(fmtJam(a)?fmtJam(a)+" ":"")+a.nama+
       " ("+a.kategori+", "+a.status+")"+(a.lokasi?" — "+a.lokasi:""));
     if(a.hasil) baris.push("   Hasil: "+a.hasil);
@@ -3997,10 +4015,12 @@ function eksporPDF(){
 function tabelAktivitasDOCX(acts){
   return {table:{widths:[1446,2313,4530,1349],
     header:["Jam","Kegiatan","Hasil","Status"],
-    rows:acts.map(function(a){
-      var jam=a.tanpaWaktu?[{p:[{t:"",sz:11}],after:40}]
-        :[{p:[{t:fmtJam(a),sz:11}],after:20},
-          {p:[{t:(a.titikWaktu||!a.selesai)?"satu jam saja":fmtDurasi(durasiMenit(a)),sz:10,color:"5A6A55"}],after:40}];
+    rows:(function(){
+      var out=[], pembatasSudah=false;
+      acts.forEach(function(a){
+        if(a.tanpaWaktu&&!pembatasSudah){ pembatasSudah=true; out.push({pembatas:"Aktivitas Hari Ini"}); }
+        var jam=a.tanpaWaktu?[{p:[{t:"",sz:11}],after:40}]
+          :[{p:[{t:fmtJam(a),sz:11}],after:40}];
       var keg=[{p:[{t:a.nama,b:true,sz:11}],after:20},
         {p:[{t:a.kategori,sz:10.5,color:"5A6A55"}],after:20}];
       if(a.lokasi) keg.push({p:[{t:a.lokasi,sz:10.5,color:"5A6A55"}],after:40});
@@ -4011,8 +4031,10 @@ function tabelAktivitasDOCX(acts){
       if(a.__docxImg) hasil.push({p:[runGambarDOCX(a.__docxImg,2.9,45)],after:40});
       else if(a.foto) hasil.push({p:[{t:"📎 "+(a.lampiranNama||"Lampiran berkas")+" (berkas terlampir di sistem, tidak tertanam di laporan ini)",sz:11}],after:40});
       if(!hasil.length) hasil.push({p:[{t:"—",sz:11}],after:40});
-      return [jam,keg,hasil,[{p:[{t:a.status,sz:11}],after:40}]];
-    })}};
+        out.push([jam,keg,hasil,[{p:[{t:a.status,sz:11}],after:40}]]);
+      });
+      return out;
+    })()}};
 }
 function laporanDOCX(sel){
   var multi=sel.mode!=="satu", u=currentUser();
@@ -4127,17 +4149,23 @@ function salinWAmanual(teks,selesai){
 function barisData(sel){
   var terpilih={};
   sel.dates.forEach(function(t){ terpilih[t]=1; });
-  return semuaAktivitas().filter(function(x){ return terpilih[x.tgl]; }).map(function(x){
+  var out=[], pembatasTgl={};
+  semuaAktivitas().filter(function(x){ return terpilih[x.tgl]; }).forEach(function(x){
     var a=x.a;
+    if(a.tanpaWaktu&&!pembatasTgl[x.tgl]){ pembatasTgl[x.tgl]=1;
+      var pem=[x.tgl,"","","","","Aktivitas Hari Ini","","","","","","",""];
+      pem.pembatas=true; out.push(pem); }
     var hasilData=a.hasil||"";
     if(a.foto) hasilData+=(hasilData?"\n":"")+(((a.lampiranTipe&&a.lampiranTipe.indexOf("image/")===0)||lampiranGambar(a.foto))
       ? "📷 Foto terlampir di sistem (lihat laporan PDF/Word atau ZIP foto)"
       : "📎 Lampiran: "+(a.lampiranNama||"berkas terlampir di sistem"));
-    return [x.tgl,a.tanpaWaktu?"":a.mulai,a.tanpaWaktu?"":(a.selesai||""),a.tanpaWaktu?"":((a.titikWaktu||!a.selesai)?"—":fmtDurasi(durasiMenit(a))),a.kategori,a.nama,a.lokasi,
+    out.push([x.tgl,a.tanpaWaktu?"":a.mulai,a.tanpaWaktu?"":(a.selesai||""),a.tanpaWaktu?"":((a.titikWaktu||!a.selesai)?"—":fmtDurasi(durasiMenit(a))),a.kategori,a.nama,a.lokasi,
       hasilData,a.kendala,a.tindakLanjut,a.tindakTarget,
-      a.tindakLanjut?(a.tindakSelesai?"Tuntas":"Belum tuntas"):"",a.status];
+      a.tindakLanjut?(a.tindakSelesai?"Tuntas":"Belum tuntas"):"",a.status]);
   });
+  return out;
 }
+function jumlahBarisData(rows){ return rows.filter(function(r){ return !r.pembatas; }).length; }
 var KOLOM_DATA=["Tanggal","Jam Mulai","Jam Selesai","Durasi","Kategori","Nama Kegiatan",
   "Lokasi/Ruangan/Pihak Terkait","Hasil","Kendala","Tindak Lanjut","Target Tindak Lanjut","Status Tindak Lanjut","Status Aktivitas"];
 function eksporCSV(){
@@ -4147,8 +4175,8 @@ function eksporCSV(){
   function q(v){ return '"'+String(v==null?"":v).replace(/"/g,'""')+'"'; }
   var csv=[KOLOM_DATA.map(q).join(";")].concat(rows.map(function(r){return r.map(q).join(";");})).join("\r\n");
   downloadBlob(new Blob(["\ufeff"+csv],{type:"text/csv;charset=utf-8"}),"daily-activities-"+sel.slug+".csv");
-  addLog("Ekspor","CSV diunduh",rows.length+" aktivitas "+sel.label+" diekspor ke CSV.");
-  toast("⬇️ CSV diunduh ("+rows.length+" aktivitas).");
+  addLog("Ekspor","CSV diunduh",jumlahBarisData(rows)+" aktivitas "+sel.label+" diekspor ke CSV.");
+  toast("⬇️ CSV diunduh ("+jumlahBarisData(rows)+" aktivitas).");
 }
 function eksporExcel(){
   var sel=laporanSiap(); if(!sel) return;
@@ -4157,8 +4185,8 @@ function eksporExcel(){
   downloadBlob(buatXLSX("Daily Activities",KOLOM_DATA,rows,
     [13,11,11,10,16,30,28,36,28,32,16,18,16],true),
     "daily-activities-"+sel.slug+".xlsx");
-  addLog("Ekspor","Excel diunduh",rows.length+" aktivitas "+sel.label+" diekspor ke Excel (.xlsx).");
-  toast("⬇️ Excel diunduh ("+rows.length+" aktivitas).");
+  addLog("Ekspor","Excel diunduh",jumlahBarisData(rows)+" aktivitas "+sel.label+" diekspor ke Excel (.xlsx).");
+  toast("⬇️ Excel diunduh ("+jumlahBarisData(rows)+" aktivitas).");
 }
 /* ZIP store-only (tanpa kompresi) + CRC32, ditulis sendiri
    supaya tetap offline tanpa library eksternal. */
