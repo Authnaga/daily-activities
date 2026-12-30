@@ -506,7 +506,7 @@ body.gelap .cal button.day .ket-libur-nasional{color:#ff8a80}
    log sama sekali, pencatatan log tetap jalan. Real kosong: pertama dibuka tanpa data contoh sama
    sekali. Semua data lokal di perangkat (localStorage), offline
    penuh tanpa CDN/font eksternal. */
-var APP_VERSION = "1.5.23";
+var APP_VERSION = "1.5.24";
 var LS_KEY = "daily-activities-v1";
 var LS_SNAP = "daily-activities-snapshots-v1";
 /* Pola kunci data per akun. Admin = kunci lama persis (data lama
@@ -578,8 +578,8 @@ function addDays(iso,n){ var d=parseISO(iso); d.setDate(d.getDate()+n); return t
 function fmtTgl(iso){ if(!validISODate(iso)) return String(iso||"—"); var d=parseISO(iso); return HARI[d.getDay()]+", "+d.getDate()+" "+BULAN[d.getMonth()]+" "+d.getFullYear(); }
 function fmtTglSingkat(iso){ if(!validISODate(iso)) return String(iso||"—"); var d=parseISO(iso); return d.getDate()+" "+BULAN[d.getMonth()].slice(0,3)+" "+d.getFullYear(); }
 function menitDari(jam){ var p=String(jam||"").split(":"); if(p.length<2) return null; var m=(+p[0])*60+(+p[1]); return isNaN(m)?null:m; }
-function durasiMenit(a){ if(a.titikWaktu||!a.selesai) return 0; var s=menitDari(a.mulai), e=menitDari(a.selesai); if(s==null||e==null||e<s) return 0; return e-s; }
-function fmtJam(a){ var m=String(a.mulai||"").replace(":", "."); if(a.titikWaktu||!a.selesai) return m; return m+"–"+String(a.selesai).replace(":", "."); }
+function durasiMenit(a){ if(a.tanpaWaktu||a.titikWaktu||!a.selesai) return 0; var s=menitDari(a.mulai), e=menitDari(a.selesai); if(s==null||e==null||e<s) return 0; return e-s; }
+function fmtJam(a){ if(a.tanpaWaktu||!a.mulai) return ""; var m=String(a.mulai).replace(":", "."); if(a.titikWaktu||!a.selesai) return m; return m+"–"+String(a.selesai).replace(":", "."); }
 function fmtDurasi(menit){ menit=Math.round(menit||0); if(menit<60) return menit+" mnt"; var j=Math.floor(menit/60), m=menit%60; return m? j+"j "+m+"m" : j+" jam"; }
 function str(v){ return typeof v==="string"?v:""; }
 
@@ -600,9 +600,10 @@ function normalizeAktivitas(a,tgl,idx){
   var diubah=waktuTerbaru(str(a.diubahPada),str(a.updatedAt));
   return {
     id: str(a.id)||("lama-"+fnv([tgl||"",idx||0,a.mulai||"",a.selesai||"",a.kategori||"",a.nama||"",a.hasil||""].join("|"))),
-    mulai: /^\d{2}:\d{2}$/.test(a.mulai||"")?a.mulai:"08:00",
-    titikWaktu: !!a.titikWaktu || !/^\d{2}:\d{2}$/.test(a.selesai||""),
-    selesai: (!a.titikWaktu&&/^\d{2}:\d{2}$/.test(a.selesai||""))?a.selesai:"",
+    tanpaWaktu: !!a.tanpaWaktu,
+    mulai: a.tanpaWaktu?"":(/^\d{2}:\d{2}$/.test(a.mulai||"")?a.mulai:"08:00"),
+    titikWaktu: !a.tanpaWaktu && (!!a.titikWaktu || !/^\d{2}:\d{2}$/.test(a.selesai||"")),
+    selesai: (!a.tanpaWaktu&&!a.titikWaktu&&/^\d{2}:\d{2}$/.test(a.selesai||""))?a.selesai:"",
     kategori: str(a.kategori).trim()||"Lainnya",
     nama: str(a.nama), lokasi: str(a.lokasi), hasil: str(a.hasil),
     kendala: str(a.kendala), tindakLanjut: str(a.tindakLanjut),
@@ -957,9 +958,13 @@ function statusHari(tgl){
 function aktivitasHari(tgl){
   var d=getDay(tgl);
   if(!d) return [];
-  return d.aktivitas.slice().sort(function(a,b){
-    return (a.mulai+(a.selesai||a.mulai)).localeCompare(b.mulai+(b.selesai||b.mulai));
-  });
+  return d.aktivitas.map(function(a,i){ return {a:a,i:i}; }).sort(function(x,y){
+    var a=x.a,b=y.a;
+    if(!!a.tanpaWaktu!==!!b.tanpaWaktu) return a.tanpaWaktu?1:-1;
+    if(a.tanpaWaktu) return x.i-y.i; /* urutan catat */
+    var k=(a.mulai+(a.selesai||a.mulai)).localeCompare(b.mulai+(b.selesai||b.mulai));
+    return k||(x.i-y.i);
+  }).map(function(x){ return x.a; });
 }
 function semuaAktivitas(){
   var out=[];
@@ -2661,15 +2666,16 @@ function lampiranHariHTML(tgl,d){
 function kartuAktivitas(tgl,a,terkunci){
   var istirahatJalan=a.kategori==="Istirahat"&&!a.titikWaktu&&!a.selesai;
   var html='<div class="tl-item">'+
-    '<span class="time">'+esc(istirahatJalan?jamTitik(a.mulai)+"–…":fmtJam(a))+'</span> '+
+    (fmtJam(a)||istirahatJalan?'<span class="time">'+esc(istirahatJalan?jamTitik(a.mulai)+"–…":fmtJam(a))+'</span> ':"")+
     '<span class="pill pill-grey">'+esc(a.kategori)+'</span> '+pillStatusAkt(a.status)+
     '<h4>'+esc(a.nama)+'</h4>';
   var meta=[];
   if(a.lokasi) meta.push("📍 "+esc(a.lokasi));
   if(istirahatJalan) meta.push("⏳ Sedang berjalan");
+  else if(a.tanpaWaktu){ /* tanpa keterangan waktu */ }
   else if(a.titikWaktu||!a.selesai) meta.push("🕐 satu jam saja");
   else meta.push("⏱ "+(a.kategori==="Istirahat"&&!durasiMenit(a)?"kurang dari 1 mnt":fmtDurasi(durasiMenit(a))));
-  html+='<div class="meta">'+meta.join(" · ")+'</div>';
+  if(meta.length) html+='<div class="meta">'+meta.join(" · ")+'</div>';
   if(a.hasil&&!isCatatCepat(a)) html+='<p class="hasil"><b>Hasil:</b> '+esc(a.hasil)+'</p>';
   if(a.kendala&&!isCatatCepat(a)) html+='<p class="hasil"><b>Kendala:</b> '+esc(a.kendala)+'</p>';
   if(a.tindakLanjut&&!isCatatCepat(a)){
@@ -2704,7 +2710,8 @@ function bukaFormAktivitas(tgl,editId,salinDari){
   if(editId&&d) a=d.aktivitas.filter(function(x){return x.id===editId;})[0]||null;
   if(salinDari&&d) a=d.aktivitas.filter(function(x){return x.id===salinDari;})[0]||null;
   var jamMulai, jamSelesai;
-  if(a){ jamMulai=a.mulai; jamSelesai=a.selesai||a.mulai; }
+  if(a&&!a.tanpaWaktu){ jamMulai=a.mulai; jamSelesai=a.selesai||a.mulai; }
+  else if(a){ jamMulai=(tgl===todayISO())?nowTime():"08:00"; jamSelesai=(tgl===todayISO())?nowTime():"09:00"; if(menitDari(jamSelesai)<menitDari(jamMulai)) jamSelesai=jamMulai; }
   else{
     var acts=aktivitasHari(tgl);
     var terakhir=acts.length?acts[acts.length-1]:null;
@@ -2723,7 +2730,8 @@ function bukaFormAktivitas(tgl,editId,salinDari){
     salin:!!salinDari,
     cepat:!!(editId&&a&&isCatatCepat(a)),
     istirahatCepat:!!(editId&&a&&a.kategori==="Istirahat"&&a.nama==="Istirahat"),
-    jamMulai:jamMulai, jamSelesai:jamSelesai
+    jamMulai:jamMulai, jamSelesai:jamSelesai,
+    tanpaWaktu:!!(a&&a.tanpaWaktu&&!(editId&&isCatatCepat(a)))
   };
   go("formAktivitas");
 }
@@ -2764,12 +2772,15 @@ function viewFormAktivitas(){
   }
   var judul=formCtx.editId?"✏️ Edit Aktivitas":(formCtx.salin?"⧉ Salin Aktivitas":"＋ Catat Aktivitas");
   var html='<h2 class="view-title">'+judul+'</h2>'+
-    '<p class="view-sub">'+esc(fmtTgl(formCtx.tgl))+' · Isi jam, kategori, nama kegiatan, dan hasil; lokasi dan tindak lanjut boleh kosong. Lampiran cukup satu per hari, di bawah timeline.</p>'+
+    '<p class="view-sub">'+esc(fmtTgl(formCtx.tgl))+' · Isi kategori, nama kegiatan, dan hasil; jam boleh dipakai atau tidak, lokasi dan tindak lanjut boleh kosong. Lampiran cukup satu per hari, di bawah timeline.</p>'+
     '<div class="card"><div class="err-box" id="formErr" role="alert"></div>'+
     '<form id="formAktivitas">'+
-    '<div class="grid2">'+
-    fld("Jam mulai *",'<input type="time" name="mulai" id="jamMulaiInp" required value="'+esc(formCtx.jamMulai)+'">')+
-    fld("Jam selesai *",'<input type="time" name="selesai" id="jamSelesaiInp" required value="'+esc(formCtx.jamSelesai)+'">')+
+    '<span class="field-label">Waktu</span><div class="chips" id="chipWaktu">'+
+    '<button type="button" class="chip'+(formCtx.tanpaWaktu?"":" on")+'" data-chip-waktu="pakai">Pakai waktu</button>'+
+    '<button type="button" class="chip'+(formCtx.tanpaWaktu?" on":"")+'" data-chip-waktu="tanpa">Tanpa waktu</button></div>'+
+    '<div class="grid2" id="jamGrid"'+(formCtx.tanpaWaktu?' style="display:none"':"")+'>'+
+    fld("Jam mulai *",'<input type="time" name="mulai" id="jamMulaiInp" '+(formCtx.tanpaWaktu?"":"required ")+'value="'+esc(formCtx.jamMulai)+'">')+
+    fld("Jam selesai *",'<input type="time" name="selesai" id="jamSelesaiInp" '+(formCtx.tanpaWaktu?"":"required ")+'value="'+esc(formCtx.jamSelesai)+'">')+
     '</div>'+
     '<span class="field-label">Kategori</span><div class="chips" id="chipKategori">'+chipKategoriHTML()+'</div>'+
     '<div class="add-kat" id="tambahKategoriBox">'+
@@ -2848,18 +2859,19 @@ function simpanAktivitas(form){
   var fd=new FormData(form);
   var nama=String(fd.get("nama")||"").trim()||(formCtx.cepat&&formCtx.awal?formCtx.awal.nama:"");
   var titik=formCtx.jenisWaktu==="titik";
-  var mulai=String(fd.get("mulai")||""), selesai=titik?"":String(fd.get("selesai")||"");
+  var tanpa=!formCtx.cepat&&!!formCtx.tanpaWaktu;
+  var mulai=tanpa?"":String(fd.get("mulai")||""), selesai=(titik||tanpa)?"":String(fd.get("selesai")||"");
   var err=document.getElementById("formErr");
   function gagal(msg){ err.textContent=msg; err.classList.add("show"); err.scrollIntoView({block:"center"}); }
   if(!nama) return gagal("Nama kegiatan wajib diisi.");
-  if(!/^\d{2}:\d{2}$/.test(mulai)) return gagal(titik?"Jam wajib diisi.":"Jam mulai wajib diisi.");
-  if(!titik&&!/^\d{2}:\d{2}$/.test(selesai)&&!(formCtx.istirahatCepat&&!selesai)) return gagal("Jam selesai wajib diisi untuk rentang jam.");
-  if(!titik&&selesai&&menitDari(selesai)<menitDari(mulai)) return gagal("Jam selesai tidak boleh sebelum jam mulai. Periksa lagi jamnya.");
+  if(!tanpa&&!/^\d{2}:\d{2}$/.test(mulai)) return gagal(titik?"Jam wajib diisi.":"Jam mulai wajib diisi.");
+  if(!tanpa&&!titik&&!/^\d{2}:\d{2}$/.test(selesai)&&!(formCtx.istirahatCepat&&!selesai)) return gagal("Jam selesai wajib diisi untuk rentang jam.");
+  if(!tanpa&&!titik&&selesai&&menitDari(selesai)<menitDari(mulai)) return gagal("Jam selesai tidak boleh sebelum jam mulai. Periksa lagi jamnya.");
   var d=ensureDay(formCtx.tgl);
   if(d.terkunci) return gagal("Hari ini terkunci. Buka kunci dulu untuk mengubah.");
   var sekarang=new Date().toISOString();
   var data={
-    mulai:mulai, selesai:selesai, titikWaktu:titik, kategori:formCtx.kategori, nama:nama,
+    mulai:mulai, selesai:selesai, titikWaktu:tanpa?false:titik, tanpaWaktu:tanpa, kategori:formCtx.kategori, nama:nama,
     lokasi:String(fd.get("lokasi")||"").trim(),
     hasil:String(fd.get("hasil")||"").trim(),
     kendala:fd.get("kendala")===null?(formCtx.awal?formCtx.awal.kendala||"":""):String(fd.get("kendala")||"").trim(),
@@ -2877,7 +2889,7 @@ function simpanAktivitas(form){
     if(!data.tindakLanjut){ lama.tindakSelesai=false; lama.tindakSelesaiTgl=""; }
     sinkronTugasDariAktivitas(lama,formCtx.tgl);
     save();
-    addLog("Data","Aktivitas diedit",fmtTglSingkat(formCtx.tgl)+" · "+nama+" ("+fmtJam(data)+")");
+    addLog("Data","Aktivitas diedit",fmtTglSingkat(formCtx.tgl)+" · "+nama+(fmtJam(data)?" ("+fmtJam(data)+")":""));
     toast("✅ Aktivitas disimpan.");
   }else{
     data.id=uid(); data.tindakSelesai=false; data.tindakSelesaiTgl=""; data.dibuatPada=sekarang; data.updatedAt=sekarang;
@@ -2885,7 +2897,7 @@ function simpanAktivitas(form){
     sinkronTugasDariAktivitas(data,formCtx.tgl);
     save();
     addLog("Data",formCtx.salin?"Aktivitas disalin":"Aktivitas dicatat",
-      fmtTglSingkat(formCtx.tgl)+" · "+nama+" ("+fmtJam(data)+")");
+      fmtTglSingkat(formCtx.tgl)+" · "+nama+(fmtJam(data)?" ("+fmtJam(data)+")":""));
     toast("✅ Aktivitas tercatat di timeline.");
   }
   tglAktif=formCtx.tgl; formCtx=null;
@@ -3007,7 +3019,7 @@ function hasilCariHTML(){
   return '<p class="small muted" style="margin-bottom:10px">Menampilkan '+hasil.length+' dari '+semua.length+' aktivitas, terbaru dulu.</p>'+
     hasil.slice(0,100).map(function(x){
       return '<div class="item"><div class="row"><h4 style="flex:1;min-width:180px">'+esc(x.a.nama)+'</h4>'+pillStatusAkt(x.a.status)+'</div>'+
-        '<div class="meta">'+esc(fmtTgl(x.tgl))+' · '+esc(fmtJam(x.a))+
+        '<div class="meta">'+esc(fmtTgl(x.tgl))+(fmtJam(x.a)?' · '+esc(fmtJam(x.a)):"")+
         ' · '+esc(x.a.kategori)+(x.a.lokasi?" · 📍 "+esc(x.a.lokasi):"")+'</div>'+
         (x.a.hasil?'<p class="small" style="margin-top:4px;line-height:1.55"><b>Hasil:</b> '+esc(x.a.hasil)+'</p>':"")+
         '<div class="actions"><button class="btn btn-sm" data-action="kal-klik" data-tgl="'+x.tgl+'" type="button">Buka Hari Ini</button></div></div>';
@@ -3839,9 +3851,9 @@ function tabelAktivitasHTML(acts){
   return '<table><thead><tr><th style="width:15%">Jam</th><th style="width:24%">Kegiatan</th>'+
     '<th>Hasil</th><th style="width:14%">Status</th></tr></thead><tbody>'+
     acts.map(function(a){
-      return '<tr><td>'+esc(fmtJam(a))+
+      return '<tr><td>'+(a.tanpaWaktu?"":esc(fmtJam(a))+
         ((a.titikWaktu||!a.selesai)?'<br><span style="color:#5a6a55">satu jam saja</span>'
-          :'<br><span style="color:#5a6a55">'+fmtDurasi(durasiMenit(a))+'</span>')+'</td>'+
+          :'<br><span style="color:#5a6a55">'+fmtDurasi(durasiMenit(a))+'</span>'))+'</td>'+
         '<td><b>'+esc(a.nama)+'</b><br><span style="color:#5a6a55">'+esc(a.kategori)+
         (a.lokasi?'<br>'+esc(a.lokasi):'')+'</span></td>'+
         '<td>'+(a.hasil?esc(a.hasil):(a.foto?'':'—'))+
@@ -3932,7 +3944,7 @@ function laporanHTML(sel){
 }
 function barisWAktivitas(acts,baris){
   acts.forEach(function(a,i){
-    baris.push((i+1)+". "+fmtJam(a)+" "+a.nama+
+    baris.push((i+1)+". "+(fmtJam(a)?fmtJam(a)+" ":"")+a.nama+
       " ("+a.kategori+", "+a.status+")"+(a.lokasi?" — "+a.lokasi:""));
     if(a.hasil) baris.push("   Hasil: "+a.hasil);
     if(a.kendala) baris.push("   Kendala: "+a.kendala);
@@ -3986,8 +3998,9 @@ function tabelAktivitasDOCX(acts){
   return {table:{widths:[1446,2313,4530,1349],
     header:["Jam","Kegiatan","Hasil","Status"],
     rows:acts.map(function(a){
-      var jam=[{p:[{t:fmtJam(a),sz:11}],after:20},
-        {p:[{t:(a.titikWaktu||!a.selesai)?"satu jam saja":fmtDurasi(durasiMenit(a)),sz:10,color:"5A6A55"}],after:40}];
+      var jam=a.tanpaWaktu?[{p:[{t:"",sz:11}],after:40}]
+        :[{p:[{t:fmtJam(a),sz:11}],after:20},
+          {p:[{t:(a.titikWaktu||!a.selesai)?"satu jam saja":fmtDurasi(durasiMenit(a)),sz:10,color:"5A6A55"}],after:40}];
       var keg=[{p:[{t:a.nama,b:true,sz:11}],after:20},
         {p:[{t:a.kategori,sz:10.5,color:"5A6A55"}],after:20}];
       if(a.lokasi) keg.push({p:[{t:a.lokasi,sz:10.5,color:"5A6A55"}],after:40});
@@ -4120,7 +4133,7 @@ function barisData(sel){
     if(a.foto) hasilData+=(hasilData?"\n":"")+(((a.lampiranTipe&&a.lampiranTipe.indexOf("image/")===0)||lampiranGambar(a.foto))
       ? "📷 Foto terlampir di sistem (lihat laporan PDF/Word atau ZIP foto)"
       : "📎 Lampiran: "+(a.lampiranNama||"berkas terlampir di sistem"));
-    return [x.tgl,a.mulai,a.selesai||"",(a.titikWaktu||!a.selesai)?"—":fmtDurasi(durasiMenit(a)),a.kategori,a.nama,a.lokasi,
+    return [x.tgl,a.tanpaWaktu?"":a.mulai,a.tanpaWaktu?"":(a.selesai||""),a.tanpaWaktu?"":((a.titikWaktu||!a.selesai)?"—":fmtDurasi(durasiMenit(a))),a.kategori,a.nama,a.lokasi,
       hasilData,a.kendala,a.tindakLanjut,a.tindakTarget,
       a.tindakLanjut?(a.tindakSelesai?"Tuntas":"Belum tuntas"):"",a.status];
   });
@@ -4251,8 +4264,9 @@ function buatPaketPPT(sel){
             targetLabel:a.tindakTarget?fmtTgl(a.tindakTarget):"",status:a.status});
         }
         return {
-          jamMulai:a.mulai, jamSelesai:a.selesai||"",
-          satuJamSaja:!!(a.titikWaktu||!a.selesai), jamLabel:fmtJam(a),
+          jamMulai:a.tanpaWaktu?"":a.mulai, jamSelesai:a.tanpaWaktu?"":(a.selesai||""),
+          tanpaWaktu:!!a.tanpaWaktu,
+          satuJamSaja:!a.tanpaWaktu&&!!(a.titikWaktu||!a.selesai), jamLabel:fmtJam(a),
           kategori:a.kategori, nama:a.nama, lokasi:a.lokasi, hasil:a.hasil,
           kendala:a.kendala, tindakLanjut:a.tindakLanjut,
           tindakTarget:a.tindakTarget||"",
@@ -4510,7 +4524,7 @@ function cekUpdate(){
    untuk yang terhapus. Foto absen ikut aktivitasnya. Hanya data
    akun aktif yang digabung. */
 function isiAktivitas(a){
-  return JSON.stringify([a.mulai,a.selesai,a.titikWaktu,a.kategori,a.nama,a.lokasi,
+  return JSON.stringify([a.mulai,a.selesai,a.titikWaktu,!!a.tanpaWaktu,a.kategori,a.nama,a.lokasi,
     a.hasil,a.kendala,a.tindakLanjut,a.tindakTarget,a.tindakSelesai,a.tindakSelesaiTgl,
     a.status,a.foto,a.lampiranNama,a.lampiranTipe]);
 }
@@ -5961,7 +5975,7 @@ function handleAction(b){
     if(!a) return;
     var kartuLamaIni=!!polaKartuTindakLama(a);
     confirmSheet("Hapus aktivitas ini?",
-      '"'+esc(a.nama)+'" ('+esc(fmtJam(a))+') pada '+esc(fmtTglSingkat(tglAktif))+' akan dihapus dari perangkat ini. Penghapusan tercatat, jadi saat Terima Update gabung aktivitas ini ikut terhapus di perangkat lain dan tidak muncul lagi dari backup lama.'+
+      '"'+esc(a.nama)+'"'+(fmtJam(a)?' ('+esc(fmtJam(a))+')':"")+' pada '+esc(fmtTglSingkat(tglAktif))+' akan dihapus dari perangkat ini. Penghapusan tercatat, jadi saat Terima Update gabung aktivitas ini ikut terhapus di perangkat lain dan tidak muncul lagi dari backup lama.'+
       (kartuLamaIni?' Ini kartu tindak lanjut cara lama: tugasnya di daftar tindak lanjut TIDAK ikut terhapus.':''),
       "Ya, Hapus",function(){
         if(!wajibAdmin("menghapus aktivitas")) return;
@@ -6457,6 +6471,20 @@ function bindView(){
     var inpKatBaru=document.getElementById("kategoriBaruInp");
     if(inpKatBaru) inpKatBaru.addEventListener("keydown",function(e){
       if(e.key==="Enter"){ e.preventDefault(); document.getElementById("btnSimpanKategori").click(); }
+    });
+    Array.prototype.forEach.call(formAkt.querySelectorAll("[data-chip-waktu]"),function(c){
+      c.addEventListener("click",function(){
+        formCtx.tanpaWaktu=c.getAttribute("data-chip-waktu")==="tanpa";
+        Array.prototype.forEach.call(formAkt.querySelectorAll("[data-chip-waktu]"),function(x){
+          x.classList.toggle("on",x===c);
+        });
+        var grid=document.getElementById("jamGrid");
+        if(grid) grid.style.display=formCtx.tanpaWaktu?"none":"";
+        ["jamMulaiInp","jamSelesaiInp"].forEach(function(id){
+          var inp=document.getElementById(id);
+          if(inp){ if(formCtx.tanpaWaktu) inp.removeAttribute("required"); else inp.setAttribute("required",""); }
+        });
+      });
     });
     Array.prototype.forEach.call(formAkt.querySelectorAll("[data-chip-status]"),function(c){
       c.addEventListener("click",function(){
