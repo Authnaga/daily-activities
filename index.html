@@ -507,7 +507,7 @@ body.gelap .cal button.day .ket-libur-nasional{color:#ff8a80}
    log sama sekali, pencatatan log tetap jalan. Real kosong: pertama dibuka tanpa data contoh sama
    sekali. Semua data lokal di perangkat (localStorage), offline
    penuh tanpa CDN/font eksternal. */
-var APP_VERSION = "1.5.27";
+var APP_VERSION = "1.5.28";
 var LS_KEY = "daily-activities-v1";
 var LS_SNAP = "daily-activities-snapshots-v1";
 /* Pola kunci data per akun. Admin = kunci lama persis (data lama
@@ -4473,6 +4473,96 @@ function paketBackupUntuk(username){
   });
 }
 function paketBackup(){ return paketBackupUntuk(stateUsername); }
+
+/* ================= JADIKAN AKTIVITAS TANPA WAKTU (MASSAL) =================
+   Alat di Lainnya (admin + hak edit saja): mengubah aktivitas pada
+   rentang tanggal menjadi tanpa waktu, supaya aktivitas lama yang
+   terlanjur berjam (mis. November) masuk Aktivitas Hari Ini tanpa
+   jam. Absen Masuk/Istirahat/Absen Pulang TIDAK pernah diubah.
+   Hari terkunci dilewati. Penanda Daily Report ikut diubah.
+   (ro 30 Dec 2026) */
+function hitungTanpaWaktuMassal(mulai,selesai){
+  var hasil={ubah:[],absenLewat:0,sudahTanpa:0,terkunciLewat:0,penandaDR:0};
+  Object.keys(state.days||{}).sort().forEach(function(tgl){
+    if(tgl<mulai||tgl>selesai) return;
+    var d=state.days[tgl];
+    (d.aktivitas||[]).forEach(function(a){
+      if(isCatatCepat(a)){ hasil.absenLewat++; return; }
+      if(a.tanpaWaktu){ hasil.sudahTanpa++; return; }
+      if(d.terkunci){ hasil.terkunciLewat++; return; }
+      hasil.ubah.push({tgl:tgl,a:a});
+      if(isPenandaDailyReport(a)) hasil.penandaDR++;
+    });
+  });
+  return hasil;
+}
+function pratinjauTanpaWaktuHTML(mulai,selesai){
+  if(!validISODate(mulai)||!validISODate(selesai))
+    return '<p class="small" style="color:var(--red)">Tanggal mulai dan selesai harus diisi.</p>';
+  if(selesai<mulai)
+    return '<p class="small" style="color:var(--red)">Tanggal selesai tidak boleh sebelum tanggal mulai.</p>';
+  var h=hitungTanpaWaktuMassal(mulai,selesai);
+  var baris=['<b>'+h.ubah.length+' aktivitas</b> akan diubah jadi tanpa waktu'+
+    (h.penandaDR?' (termasuk '+h.penandaDR+' penanda Daily Report)':'')+'.',
+    h.absenLewat+' absen/istirahat dilewati — Absen Masuk, Istirahat, dan Absen Pulang tidak pernah diubah.',
+    h.sudahTanpa+' aktivitas sudah tanpa waktu.'];
+  if(h.terkunciLewat) baris.push(h.terkunciLewat+' aktivitas di hari terkunci dilewati — buka kuncinya dulu bila mau diubah.');
+  return '<div class="small" style="line-height:1.75">'+baris.join('<br>')+'</div>';
+}
+function bukaTanpaWaktuMassal(){
+  if(!wajibEdit("mengubah aktivitas jadi tanpa waktu")) return;
+  var kini=new Date();
+  var awal=kini.getFullYear()+"-"+pad2(kini.getMonth()+1)+"-01";
+  var akhir=kini.getFullYear()+"-"+pad2(kini.getMonth()+1)+"-"+pad2(new Date(kini.getFullYear(),kini.getMonth()+1,0).getDate());
+  openSheet(sheetHead("🕐 Jadikan Aktivitas Tanpa Waktu",
+    "Mengubah aktivitas pada rentang tanggal menjadi <b>tanpa waktu</b>: jamnya dikosongkan, isinya tetap, dan di laporan aktivitasnya masuk di bawah kop <b>Aktivitas Hari Ini</b> tanpa jam. "+
+    "Absen Masuk, Istirahat, dan Absen Pulang <b>tidak pernah diubah</b>. Hari terkunci dilewati.")+
+    '<div class="grid2">'+
+    fld("Tanggal mulai",'<input type="date" id="twMulai" value="'+awal+'">')+
+    fld("Tanggal selesai",'<input type="date" id="twSelesai" value="'+akhir+'">')+
+    '</div>'+
+    '<div id="twPratinjau" style="margin:6px 0 14px">'+pratinjauTanpaWaktuHTML(awal,akhir)+'</div>'+
+    '<div class="row"><button class="btn btn-primary" id="twJalankan" type="button">Jadikan Tanpa Waktu</button>'+
+    '<button class="btn" data-action="tutup-sheet" type="button">Batal</button></div>');
+  var segarkan=function(){
+    document.getElementById("twPratinjau").innerHTML=
+      pratinjauTanpaWaktuHTML(document.getElementById("twMulai").value,document.getElementById("twSelesai").value);
+  };
+  document.getElementById("twMulai").addEventListener("change",segarkan);
+  document.getElementById("twSelesai").addEventListener("change",segarkan);
+  document.getElementById("twJalankan").addEventListener("click",function(){
+    var mulai=document.getElementById("twMulai").value, selesai=document.getElementById("twSelesai").value;
+    if(!validISODate(mulai)||!validISODate(selesai)||selesai<mulai){ segarkan(); return; }
+    var h=hitungTanpaWaktuMassal(mulai,selesai);
+    if(!h.ubah.length){ toast("Tidak ada aktivitas berjam yang bisa diubah pada rentang itu."); return; }
+    confirmSheet("Jadikan "+h.ubah.length+" aktivitas tanpa waktu?",
+      "Rentang <b>"+esc(fmtTgl(mulai))+" s.d. "+esc(fmtTgl(selesai))+"</b>: <b>"+h.ubah.length+" aktivitas</b> jamnya dikosongkan jadi tanpa waktu"+
+      (h.penandaDR?" (termasuk "+h.penandaDR+" penanda Daily Report)":"")+". "+
+      h.absenLewat+" absen/istirahat tidak diubah, "+h.sudahTanpa+" sudah tanpa waktu"+
+      (h.terkunciLewat?", "+h.terkunciLewat+" di hari terkunci dilewati":"")+
+      ". Isi, hasil, tindak lanjut, status, dan foto aktivitas tetap persis.",
+      "Ya, Jadikan Tanpa Waktu",function(){ jalankanTanpaWaktuMassal(mulai,selesai); });
+  });
+  bindActions(document.getElementById("sheet"));
+}
+function jalankanTanpaWaktuMassal(mulai,selesai){
+  if(!wajibEdit("mengubah aktivitas jadi tanpa waktu")) return;
+  var h=hitungTanpaWaktuMassal(mulai,selesai);
+  if(!h.ubah.length){ toast("Tidak ada aktivitas berjam yang bisa diubah pada rentang itu."); return; }
+  var sekarang=new Date().toISOString();
+  h.ubah.forEach(function(x){
+    x.a.tanpaWaktu=true; x.a.mulai=""; x.a.selesai=""; x.a.titikWaktu=false;
+    x.a.diubahPada=sekarang; x.a.updatedAt=sekarang;
+  });
+  if(!save()) return;
+  addLog("Aktivitas","Jadikan aktivitas tanpa waktu massal",
+    h.ubah.length+" aktivitas "+fmtTglSingkat(mulai)+" s.d. "+fmtTglSingkat(selesai)+
+    " dijadikan tanpa waktu; "+h.absenLewat+" absen/istirahat dilewati, "+
+    h.sudahTanpa+" sudah tanpa waktu"+(h.terkunciLewat?", "+h.terkunciLewat+" di hari terkunci dilewati":"")+".");
+  toast("🕐 "+h.ubah.length+" aktivitas dijadikan tanpa waktu ("+fmtTglSingkat(mulai)+" s.d. "+fmtTglSingkat(selesai)+")."+
+    (h.terkunciLewat?" "+h.terkunciLewat+" di hari terkunci dilewati.":""));
+  render();
+}
 function viewLainnya(){
   var snaps=loadSnapshots();
   var uLogin=currentUser();
@@ -4481,6 +4571,11 @@ function viewLainnya(){
   html+='<div class="card"><h3>📄 Laporan &amp; Ekspor</h3>'+
     '<p class="small muted" style="margin-bottom:12px;line-height:1.65">Laporan harian PDF/Word Desain A Formal Kop Hijau, ringkasan WhatsApp, Excel/CSV, dan ZIP foto.</p>'+
     '<button class="btn btn-primary" data-action="goto" data-view="laporan" type="button">📄 Buka Laporan &amp; Ekspor</button></div>';
+  if(bisaEdit()){
+    html+='<div class="card"><h3>🕐 Jadikan Aktivitas Tanpa Waktu</h3>'+
+      '<p class="small muted" style="margin-bottom:12px;line-height:1.65">Ubah aktivitas pada rentang tanggal menjadi tanpa waktu sekaligus — misalnya aktivitas November yang terlanjur berjam, supaya masuk <b>Aktivitas Hari Ini</b> tanpa jam di laporan. Absen Masuk, Istirahat, dan Absen Pulang tidak pernah diubah.</p>'+
+      '<button class="btn btn-primary" data-action="tanpa-waktu-massal" type="button">🕐 Jadikan Aktivitas Tanpa Waktu</button></div>';
+  }
   html+='<div class="card"><h3>👤 Akun'+(bisaLihatLog()?' &amp; Log':'')+'</h3>'+
     '<dl class="kv">'+kv("Masuk sebagai",uLogin?esc(uLogin.nama+" · "+labelJabatan(uLogin)+" · @"+uLogin.username):"—")+
     kv("Hak akses",uLogin?esc(labelAkses(uLogin)):"—")+
@@ -6267,6 +6362,7 @@ function handleAction(b){
         toast("🗑️ Snapshot dihapus."); render();
       });
   }
+  else if(act==="tanpa-waktu-massal") bukaTanpaWaktuMassal();
   else if(act==="cek-update") cekUpdate();
   else if(act==="reset-data"){
     if(!wajibAdmin("mereset data")) return;
