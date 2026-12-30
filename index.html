@@ -507,7 +507,7 @@ body.gelap .cal button.day .ket-libur-nasional{color:#ff8a80}
    log sama sekali, pencatatan log tetap jalan. Real kosong: pertama dibuka tanpa data contoh sama
    sekali. Semua data lokal di perangkat (localStorage), offline
    penuh tanpa CDN/font eksternal. */
-var APP_VERSION = "1.5.26";
+var APP_VERSION = "1.5.27";
 var LS_KEY = "daily-activities-v1";
 var LS_SNAP = "daily-activities-snapshots-v1";
 /* Pola kunci data per akun. Admin = kunci lama persis (data lama
@@ -2673,9 +2673,9 @@ function kartuAktivitas(tgl,a,terkunci){
   var meta=[];
   if(a.lokasi) meta.push("📍 "+esc(a.lokasi));
   if(istirahatJalan) meta.push("⏳ Sedang berjalan");
-  else if(a.tanpaWaktu){ /* tanpa keterangan waktu */ }
+  else if(a.tanpaWaktu||isCatatCepat(a)){ /* absen/istirahat: jam saja, tanpa keterangan satu jam saja/durasi (ro 30 Dec 2026) */ }
   else if(a.titikWaktu||!a.selesai) meta.push("🕐 satu jam saja");
-  else meta.push("⏱ "+(a.kategori==="Istirahat"&&!durasiMenit(a)?"kurang dari 1 mnt":fmtDurasi(durasiMenit(a))));
+  else meta.push("⏱ "+fmtDurasi(durasiMenit(a)));
   if(meta.length) html+='<div class="meta">'+meta.join(" · ")+'</div>';
   if(a.hasil&&!isCatatCepat(a)) html+='<p class="hasil"><b>Hasil:</b> '+esc(a.hasil)+'</p>';
   if(a.kendala&&!isCatatCepat(a)) html+='<p class="hasil"><b>Kendala:</b> '+esc(a.kendala)+'</p>';
