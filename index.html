@@ -44,6 +44,7 @@ header.top{position:sticky;top:0;z-index:40;background:linear-gradient(135deg,va
 .top-actions{margin-left:auto;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .autosave{font-size:11.5px;opacity:.92;display:flex;align-items:center;gap:6px}
 .autosave .dot{width:8px;height:8px;border-radius:50%;background:#9be15d}
+.update-top{display:inline-flex;gap:6px;flex-wrap:wrap}.update-top-btn{background:rgba(255,255,255,.42);border:1px solid rgba(0,0,0,.16);color:inherit;border-radius:999px;padding:7px 13px;min-height:38px;font-weight:700;font-size:13px;cursor:pointer}
 .user-chip{display:flex;align-items:center;gap:8px;background:rgba(255,255,255,.38);border:1px solid rgba(0,0,0,.12);color:inherit;border-radius:999px;padding:4px 12px 4px 4px;text-align:left}
 .user-chip b{display:block;font-size:13px;line-height:1.15}
 .user-chip span span{display:block;font-size:11px;opacity:.88}
@@ -482,7 +483,7 @@ body.gelap .cal button.day .ket-libur-nasional{color:#ff8a80}
     <span class="ver-badge" id="verBadge">v1.5.8</span>
     <div class="top-actions">
       <span class="autosave"><span class="dot"></span><span id="autosaveTxt">Data lokal</span></span>
-      <span id="userBar"></span>
+      <span id="updateBar"></span><span id="userBar"></span>
     </div>
   </div>
 </header>
@@ -507,7 +508,7 @@ body.gelap .cal button.day .ket-libur-nasional{color:#ff8a80}
    log sama sekali, pencatatan log tetap jalan. Real kosong: pertama dibuka tanpa data contoh sama
    sekali. Semua data lokal di perangkat (localStorage), offline
    penuh tanpa CDN/font eksternal. */
-var APP_VERSION = "1.5.28";
+var APP_VERSION = "1.5.29";
 var LS_KEY = "daily-activities-v1";
 var LS_SNAP = "daily-activities-snapshots-v1";
 /* Pola kunci data per akun. Admin = kunci lama persis (data lama
@@ -2197,6 +2198,9 @@ function renderUserBar(){
   var el=document.getElementById("userBar"); if(!el) return;
   var u=currentUser();
   document.body.classList.toggle("logged-out",!u);
+  var ub=document.getElementById("updateBar");
+  if(ub) ub.innerHTML=u?'<span class="update-top"><button class="update-top-btn" data-action="ambil-update" type="button">Ambil Update</button><button class="update-top-btn" data-action="update-sistem" type="button">Update Sistem</button></span>':"";
+  if(ub&&u) bindActions(ub);
   if(!u){ el.innerHTML=""; return; }
   el.innerHTML='<button class="user-chip" data-action="goto" data-view="infoLogin" type="button" aria-label="Info login '+esc(u.nama)+'">'+
     '<span class="ava">'+esc(initials(u.nama))+'</span><span><b>'+esc(u.nama)+'</b><span>'+esc(labelJabatan(u))+' · @'+esc(u.username)+(aksesPengguna(u)==="lihat"?' · Lihat saja':"")+'</span></span></button>';
@@ -4011,6 +4015,7 @@ function ringkasanWA(sel){
   return out.join("\n");
 }
 function downloadBlob(blob,nama){
+  window.__lastDownload={name:nama,blob:blob};
   var url=URL.createObjectURL(blob);
   var a=document.createElement("a");
   a.href=url; a.download=nama;
@@ -5489,7 +5494,9 @@ function pilihFileAkun(){
       var paket;
       try{ paket=JSON.parse(teks); }
       catch(e){ toast("⚠️ File tidak bisa dibaca. Pilih file akun Daily Activities (.json)."); return; }
-      if(paket&&paket.format===FORMAT_PAKET_PINDAH)
+      if(paket&&(paket.jenis==="update-akun-data"||paket.app==="daily-activities"&&paket.data))
+        tanganiPayloadUpdateSistem(paket,file.name||"file update");
+      else if(paket&&paket.format===FORMAT_PAKET_PINDAH)
         pratinjauImporPaketPindah(paket,file.name||"file paket pindah");
       else pratinjauImporAkun(paket,file.name||"file akun");
     }).catch(function(){
@@ -5778,6 +5785,458 @@ function terapkanImporPaketPindah(v,rencana,sumber){
   });
 }
 
+/* ================= AMBIL UPDATE + UPDATE SISTEM (v1.5.29) =================
+   Ambil Update (admin saja): SATU JSON jenis "update-akun-data"
+   berisi SEMUA akun (hak + kunci login hash cara File Akun, tema/
+   tampilan ikut akunnya, termasuk admin) + data PRIBADI tiap akun
+   (format backup per akun: hari/aktivitas/tugas/foto/lampiran hari
+   gudang berkas/gambar latar/snapshot). Update Sistem: impor file
+   itu ATAU file lama (File Akun, Paket Akun + Data, Paket Data
+   Admin, backup/Terima Update lama) lewat pratinjau yang sama:
+   akun + data tambah/perbarui/hapus, lalu Gabungkan (tanpa dobel,
+   akun/data lokal lain tetap) / Timpa (peringatan) / Batal.
+   File sistem lain ditolak. Dari layar login boleh (pindah
+   perangkat); sesudah login gabungan semua akun khusus admin,
+   anggota edit hanya file miliknya sendiri, lihat saja tidak bisa. */
+function akunUpdateDari(u){
+  var a=paketAkunDari(u);
+  a.utama=u.username==="admin";
+  a.tampilan=tampilanPengguna(u);
+  return a;
+}
+function validasiAkunUpdate(a){
+  if(!a||typeof a!=="object") return null;
+  var username=String(a.username||"").trim().toLowerCase();
+  if(!/^[a-z0-9._-]{2,30}$/.test(username)) return null;
+  var nama=String(a.nama||"").trim().slice(0,80);
+  var hash=String(a.passwordHash||"");
+  if(!nama||!hash) return null;
+  var tampilan=normalizeTampilan(a.tampilan)||tampilanBawaan();
+  return {username:username,nama:nama,
+    jabatan:username==="admin"?"Admin":String(a.jabatan||"").trim().slice(0,60),
+    jabatanDiubahPada:String(a.jabatanDiubahPada||""),
+    akses:username==="admin"?"edit":(a.akses==="lihat"?"lihat":"edit"),
+    aktif:username==="admin"?true:a.aktif!==false,
+    utama:username==="admin",
+    passwordHash:hash,passwordHashFallback:String(a.passwordHashFallback||""),
+    tampilan:tampilan};
+}
+function snapshotUntuk(username){
+  try{
+    var s=JSON.parse(localStorage.getItem(kunciSnapUntuk(username))||"[]");
+    return Array.isArray(s)?s:[];
+  }catch(e){ return []; }
+}
+function buatPayloadAmbilUpdate(){
+  var users=authStore.users.slice();
+  var janjiHash=users.map(function(u){
+    if(u.passwordHash) return Promise.resolve();
+    if(typeof u.password==="string"&&u.password) return simpanPassword(u,u.password);
+    return Promise.resolve();
+  });
+  return Promise.all(janjiHash).then(function(){
+    return Promise.all(users.map(function(u){
+      return paketBackupUntuk(u.username).then(function(backup){
+        backup.snapshot=snapshotUntuk(u.username);
+        return {username:u.username,backup:backup};
+      });
+    }));
+  }).then(function(hasil){
+    var akun=users.map(akunUpdateDari);
+    var perAkun={};
+    hasil.forEach(function(h){ perAkun[h.username]=h.backup; });
+    var data={perAkun:perAkun};
+    return checksum(JSON.stringify({akun:akun,data:data})).then(function(cs){
+      return {app:"daily-activities",nama:"Daily Activities",
+        jenis:"update-akun-data",versiFormat:1,version:APP_VERSION,
+        dieksporPada:new Date().toISOString(),
+        catatan:"Ambil Update Daily Activities: berisi SEMUA akun (kunci login hash + hak + tema per akun) dan data pribadi semua akun. File pribadi — simpan dan kirim hanya ke pemiliknya, jangan dibagikan publik. Impor lewat tombol Update Sistem.",
+        akun:akun,data:data,checksum:cs};
+    });
+  });
+}
+function ambilUpdateSistem(){
+  if(!wajibAdmin("mengambil update semua akun + data")) return;
+  var baris=authStore.users.map(function(u){
+    var s=(u.username===stateUsername)?state:loadState(u.username);
+    return "• @"+esc(u.username)+" — "+esc(u.nama)+" · hak "+esc(labelAkses(u))+
+      " · "+esc(ringkasanData(s))+" · tema "+esc(labelTampilan(tampilanPengguna(u)));
+  }).join("<br>");
+  openSheet(sheetHead("Ambil Update",
+    "Satu file JSON berisi <b>semua akun</b> (hak, kunci login hash, tema per akun) dan <b>data pribadi semua akun</b> Daily Activities, termasuk lampiran gudang berkas. Di perangkat tujuan tekan <b>Update Sistem</b> di layar login, periksa pratinjau, lalu Gabungkan — sesudah itu login akun mana pun datanya tampil.")+
+    '<p class="small" style="line-height:1.7">'+baris+'</p>'+
+    '<p class="small" style="line-height:1.7;background:var(--amber-soft,#fff7e0);border-radius:12px;padding:12px 14px">⚠️ <b>File ini pribadi:</b> berisi kunci login dan data semua akun. Simpan dan kirim hanya ke pemiliknya, jangan dibagikan publik.</p>'+
+    '<div class="row"><button class="btn btn-primary" id="ambilUpdateOk" type="button">⬇️ Unduh Ambil Update</button>'+
+    '<button class="btn" data-action="tutup-sheet" type="button">Batal</button></div>');
+  bindActions(document.getElementById("sheet"));
+  document.getElementById("ambilUpdateOk").addEventListener("click",function(){
+    if(!wajibAdmin("mengambil update semua akun + data")) return;
+    buatPayloadAmbilUpdate().then(function(payload){
+      var namaFile="ambil-update-daily-activities-"+todayISO()+".json";
+      downloadBlob(new Blob([JSON.stringify(payload,null,2)],
+        {type:"application/json;charset=utf-8"}),namaFile);
+      addLog("Backup","Ambil Update diunduh",
+        payload.akun.length+" akun + data semua akun ("+
+        payload.akun.map(function(a){return "@"+a.username;}).join(", ")+
+        ") ke satu file "+namaFile+".");
+      closeSheet();
+      toast("⬇️ Ambil Update diunduh: "+payload.akun.length+" akun + data semua akun. File pribadi, jangan dibagikan publik.");
+    }).catch(function(){
+      toast("⚠️ Ambil Update gagal dibuat. Coba lagi; bila lampiran sangat besar, buat backup per akun dulu.");
+    });
+  });
+}
+function normalisasiPayloadUpdate(paket){
+  if(!paket||typeof paket!=="object")
+    return {error:"File itu bukan file update Daily Activities."};
+  if(paket.app&&paket.app!=="daily-activities")
+    return {error:"File ini untuk sistem lain ("+paket.app+"), bukan Daily Activities. Impor dibatalkan."};
+  if(paket.sistem&&paket.sistem!=="Daily Activities")
+    return {error:"File ini untuk sistem lain ("+paket.sistem+"), bukan Daily Activities. Impor dibatalkan."};
+  var akun=[],perAkun={},jenisSumber="",csBahan=null,csFile=null;
+  function tambahAkun(daftar){
+    var terlihat={};
+    (daftar||[]).forEach(function(a){
+      var v=validasiAkunUpdate(a);
+      if(v&&!terlihat[v.username]){ terlihat[v.username]=1; akun.push(v); }
+    });
+  }
+  if(paket.jenis==="update-akun-data"){
+    if(!Array.isArray(paket.akun)||!paket.data||typeof paket.data!=="object"||
+       !paket.data.perAkun||typeof paket.data.perAkun!=="object")
+      return {error:"File Ambil Update Daily Activities tidak lengkap (akun/data per akun kosong)."};
+    jenisSumber="Ambil Update (semua akun + data)";
+    tambahAkun(paket.akun);
+    Object.keys(paket.data.perAkun).forEach(function(username){
+      var b=paket.data.perAkun[username];
+      if(b&&typeof b==="object"&&b.data&&typeof b.data==="object")
+        perAkun[String(username).trim().toLowerCase()]=b;
+    });
+    if(!akun.length&&!Object.keys(perAkun).length)
+      return {error:"File Ambil Update tidak berisi akun/data yang bisa diimpor."};
+    csBahan=JSON.stringify({akun:paket.akun,data:paket.data});
+    csFile=paket.checksum||null;
+  }else if(paket.format===FORMAT_FILE_AKUN){
+    jenisSumber="File Akun lama";
+    tambahAkun(paket.akun);
+    if(!akun.length) return {error:"Tidak ada akun yang bisa diimpor dari file akun itu."};
+  }else if(paket.format===FORMAT_PAKET_PINDAH){
+    var v=validasiPaketPindah(paket);
+    if(v.error) return {error:v.error};
+    jenisSumber=v.jenis==="data-admin"?"Paket Data Admin lama":"Paket Akun + Data lama";
+    if(v.akun) tambahAkun([v.akun]);
+    perAkun[v.username]=v.backup;
+    csBahan=v.backup.data?JSON.stringify(v.backup.data):null;
+    csFile=v.backup.checksum||null;
+  }else if(paket.data&&typeof paket.data==="object"||paket.days){
+    /* Backup / Terima Update lama: data satu akun pemiliknya. */
+    var backup=paket.data?paket:{app:"daily-activities",pemilik:"",
+      data:paket,tampilan:null,jabatan:""};
+    var pemilik=String(backup.pemilik||"").trim().toLowerCase()||
+      stateUsername||"admin";
+    jenisSumber="Backup / Terima Update lama (@"+pemilik+")";
+    perAkun[pemilik]=backup;
+    csBahan=JSON.stringify(backup.data);
+    csFile=backup.checksum||null;
+  }else{
+    return {error:"File itu bukan file update Daily Activities. Pilih file hasil Ambil Update, File Akun, Paket Akun + Data, atau backup Daily Activities."};
+  }
+  return {jenisSumber:jenisSumber,akun:akun,perAkun:perAkun,
+    csBahan:csBahan,csFile:csFile};
+}
+function bolehUpdateSistem(norm){
+  var u=currentUser();
+  if(!u) return true;
+  if(bisaKelola()) return true;
+  if(!bisaEdit()) return false;
+  var disentuh={};
+  norm.akun.forEach(function(a){ disentuh[a.username]=1; });
+  Object.keys(norm.perAkun).forEach(function(username){ disentuh[username]=1; });
+  return Object.keys(disentuh).every(function(username){
+    return username===u.username;
+  });
+}
+function pilihUpdateSistem(){
+  var u=currentUser();
+  if(u&&!bisaEdit()){
+    toast("🔒 Akun lihat saja tidak bisa Update Sistem (impor). Anda hanya bisa melihat dan mengekspor laporan.");
+    return;
+  }
+  var inp=document.createElement("input");
+  inp.type="file"; inp.accept=".json,application/json";
+  inp.style.display="none";
+  document.body.appendChild(inp);
+  inp.addEventListener("change",function(){
+    var file=inp.files&&inp.files[0];
+    inp.remove();
+    if(!file) return;
+    if(file.size>200*1024*1024){ toast("⚠️ File terlalu besar (maks 200 MB)."); return; }
+    file.text().then(function(teks){
+      var paket;
+      try{ paket=JSON.parse(teks); }
+      catch(e){ toast("⚠️ File tidak bisa dibaca. Pilih file update Daily Activities (.json)."); return; }
+      tanganiPayloadUpdateSistem(paket,file.name||"file update");
+    }).catch(function(){ toast("⚠️ File tidak bisa dibaca. Coba pilih lagi file update-nya."); });
+  });
+  inp.click();
+}
+function tanganiPayloadUpdateSistem(paket,sumber){
+  var norm=normalisasiPayloadUpdate(paket);
+  if(norm.error){ toast("⚠️ "+norm.error); return; }
+  if(!bolehUpdateSistem(norm)){
+    toast(currentUser()&&!bisaEdit()
+      ?"🔒 Akun lihat saja tidak bisa Update Sistem (impor)."
+      :"🔒 File berisi akun/data akun lain: Update Sistem hanya oleh admin, atau dari layar login perangkat tujuan.");
+    return;
+  }
+  var janji=(norm.csFile&&norm.csBahan)
+    ?checksum(norm.csBahan).then(function(cs){ return cs===norm.csFile; })
+    :Promise.resolve(null);
+  janji.then(function(csOk){ pratinjauUpdateSistem(norm,sumber,csOk); });
+}
+function sidikAkunUpdate(a,lama){
+  if(lama) return JSON.stringify([lama.nama,lama.jabatan||"",aksesPengguna(lama),
+    lama.aktif!==false,lama.passwordHash||"",tampilanPengguna(lama)]);
+  return JSON.stringify([a.nama,a.jabatan||"",a.akses,a.aktif!==false,
+    a.passwordHash||"",a.tampilan]);
+}
+function pratinjauUpdateSistem(norm,sumber,csOk){
+  var akunBaru=0,akunPerbarui=0,akunTetap=0;
+  var barisAkun=norm.akun.map(function(a){
+    var lama=userByUsername(a.username);
+    var status;
+    if(!lama){ status="➕ Ditambah"; akunBaru++; }
+    else if(sidikAkunUpdate(a)===sidikAkunUpdate(null,lama)){ status="✔ Tetap"; akunTetap++; }
+    else { status="🔄 Diperbarui"; akunPerbarui++; }
+    return '<div class="item"><div class="row"><div style="flex:1;min-width:170px">'+
+      '<h4>'+esc(a.nama)+' <span class="meta">@'+esc(a.username)+'</span></h4>'+
+      '<div class="meta">hak '+(a.username==="admin"?"Admin utama":(a.akses==="lihat"?"Lihat saja":"Bisa isi &amp; edit"))+
+      (a.jabatan?" · "+esc(a.jabatan):"")+(a.aktif?"":" · nonaktif")+
+      ' · 🎨 '+esc(labelTampilan(a.tampilan))+'</div></div>'+
+      '<span class="pill '+(lama?"pill-amber":"pill-green")+'">'+status+'</span></div></div>';
+  }).join("");
+  var diFile={};
+  norm.akun.forEach(function(a){ diFile[a.username]=1; });
+  var lokalLain=norm.akun.length
+    ?authStore.users.filter(function(x){ return x.username!=="admin"&&!diFile[x.username]; })
+    :[];
+  var rencanaMap={},tot={baru:0,diperbarui:0,dihapus:0,tetap:0,konflik:0};
+  var barisData=Object.keys(norm.perAkun).sort().map(function(username){
+    var backup=norm.perAkun[username];
+    var dataMasuk=normalizeState(backup.data);
+    var dev=(username===stateUsername)?state:loadState(username);
+    var rencana=bangunGabungan(dataMasuk,dev);
+    rencanaMap[username]=rencana;
+    var r=rencana.ringkasan,hitung=hitungData(dataMasuk);
+    tot.baru+=r.baru; tot.diperbarui+=r.diperbarui; tot.dihapus+=r.dihapus;
+    tot.tetap+=r.tetap; tot.konflik+=r.konflik;
+    var adaAkun=!!userByUsername(username)||!!diFile[username];
+    return '<div class="item"><h4>Data @'+esc(username)+
+      (adaAkun?"":' <span class="meta">(akunnya belum ada di perangkat ini — data tersimpan, tampil sesudah akunnya diimpor)</span>')+'</h4>'+
+      '<div class="meta">Isi file: '+hitung.hari+' hari terisi · '+hitung.aktivitas+
+      ' aktivitas · '+hitung.foto+' foto · '+hitung.tindakBelum+' tindak lanjut belum tuntas'+
+      '<br>Hasil gabung: +'+r.baru+' baru · '+r.diperbarui+' diperbarui · '+
+      r.dihapus+' terhapus · '+r.tetap+' tetap · '+r.konflik+' dipertahankan perlu dicek'+
+      ' · lampiran hari +'+r.lampBaru+'/'+r.lampDiperbarui+' diperbarui/'+r.lampDihapus+' terhapus</div></div>';
+  }).join("");
+  openSheet(sheetHead("Update Sistem",
+    "Dari "+esc(sumber)+" · "+esc(norm.jenisSumber)+
+    ". Periksa pratinjau akun + data, lalu pilih <b>Gabungkan</b> (tanpa dobel, akun/data lokal lain tetap), <b>Timpa</b> (peringatan), atau <b>Batal</b> (tidak ada yang berubah).")+
+    '<dl class="kv">'+
+    kv("Checksum",csOk===null?"Tidak ada di file (file lama)"
+      :(csOk?"✓ Cocok":"✕ TIDAK cocok — file mungkin rusak/berubah, periksa lagi sebelum lanjut"))+
+    kv("Akun di file",norm.akun.length
+      ?norm.akun.length+" akun: "+akunBaru+" ditambah · "+akunPerbarui+" diperbarui · "+akunTetap+" tetap"
+      :"Tidak ada akun di file (data saja)")+
+    kv("Data di file",Object.keys(norm.perAkun).length
+      ?"Hasil gabung semua akun: +"+tot.baru+" baru · "+tot.diperbarui+" diperbarui · "+
+        tot.dihapus+" terhapus · "+tot.tetap+" tetap · "+tot.konflik+" dipertahankan perlu dicek"
+      :"Tidak ada data di file (akun saja)")+
+    (lokalLain.length?kv("Akun lokal lain",lokalLain.map(function(x){
+        return "@"+esc(x.username); }).join(", ")+
+        " — Gabungkan: tetap. Timpa: akun + datanya dihapus."):"")+
+    '</dl>'+barisAkun+barisData+
+    '<p class="small" style="line-height:1.7;background:var(--green-soft);border-radius:12px;padding:12px 14px">Sesudah digabung, login dengan <b>ID dan password yang sama</b> seperti di perangkat asal — data tiap akun langsung tampil di akunnya, tema mengikuti akunnya, tidak tertukar.</p>'+
+    '<div class="row"><button class="btn btn-primary" id="updateGabungOk" type="button">Gabungkan</button>'+
+    '<button class="btn btn-danger" id="updateTimpaOk" type="button">Timpa</button>'+
+    '<button class="btn" data-action="tutup-sheet" type="button">Batal</button></div>');
+  bindActions(document.getElementById("sheet"));
+  document.getElementById("updateGabungOk").addEventListener("click",function(){
+    terapkanUpdateSistem(norm,rencanaMap,"gabung",sumber);
+  });
+  document.getElementById("updateTimpaOk").addEventListener("click",function(){
+    confirmSheet("Timpa semua dari file ini?",
+      "Akun dan data di file <b>mengganti persis</b> isi perangkat ini."+
+      (lokalLain.length?" Akun lokal yang tidak ada di file ("+
+        lokalLain.map(function(x){return "@"+esc(x.username);}).join(", ")+
+        ") beserta datanya <b>dihapus</b>.":"")+
+      (Object.keys(norm.perAkun).length?" Data akun di file diganti persis isi file; data yang cuma ada di perangkat ini untuk akun itu hilang.":"")+
+      " Tindakan ini tidak bisa dibatalkan. Gabungkan lebih aman bila ragu.",
+      "Ya, Timpa",function(){ terapkanUpdateSistem(norm,rencanaMap,"timpa",sumber); });
+  });
+}
+function tulisDataAkunUpdate(username,stateObj){
+  var salin=JSON.parse(JSON.stringify(stateObj,function(k,v){
+    return (k==="lampiranData"||k==="lampiranBlob"||k==="lampiranUrl")?undefined:v;
+  }));
+  localStorage.setItem(kunciDataUntuk(username),JSON.stringify(salin));
+}
+function terapkanUpdateSistem(norm,rencanaMap,mode,sumber){
+  if(!bolehUpdateSistem(norm)){
+    toast("🔒 Update Sistem file ini hanya oleh admin, atau dari layar login perangkat tujuan.");
+    return;
+  }
+  var timpa=mode==="timpa";
+  var janji=[];
+  var gagalLampiran=0;
+  /* Data dulu per akun; akun diterapkan sesudah data tersimpan. */
+  var usernames=Object.keys(norm.perAkun);
+  usernames.forEach(function(username){
+    var backup=norm.perAkun[username];
+    var stateBaru=timpa?normalizeState(backup.data):rencanaMap[username].state;
+    try{ tulisDataAkunUpdate(username,stateBaru); }
+    catch(e){
+      toast("⚠️ Data @"+username+" gagal disimpan (penyimpanan penuh). Kosongkan ruang lalu coba lagi.");
+      throw e;
+    }
+    var ops=[];
+    if(timpa){
+      janji.push(hapusSemuaLampiranUser(username));
+      Object.keys(stateBaru.days||{}).forEach(function(tgl){
+        var d=stateBaru.days[tgl];
+        if(d.lampiranData) ops.push({op:"put",tgl:tgl,dataUrl:d.lampiranData,
+          nama:d.lampiranNama,tipe:d.lampiranTipe,diubahPada:d.lampiranDiubahPada});
+      });
+    }else{
+      ops=rencanaMap[username].lampiranOps.slice();
+      Object.keys(stateBaru.days||{}).forEach(function(tgl){
+        var d=stateBaru.days[tgl];
+        if(d.lampiranData&&d.lampiranNama)
+          ops.push({op:"put",tgl:tgl,dataUrl:d.lampiranData,nama:d.lampiranNama,
+            tipe:d.lampiranTipe,diubahPada:d.lampiranDiubahPada});
+      });
+    }
+    ops.forEach(function(op){
+      var p=op.op==="put"
+        ?simpanLampiranKeIDB(username,op.tgl,dataUrlKeBlob(op.dataUrl),op.nama,op.tipe,op.diubahPada)
+        :idbLampiran("delete",kunciLampiran(username,op.tgl));
+      janji.push(p.catch(function(){ gagalLampiran++; }));
+    });
+    if(Array.isArray(backup.snapshot)){
+      try{
+        if(timpa){
+          localStorage.setItem(kunciSnapUntuk(username),
+            JSON.stringify(backup.snapshot.slice(0,5)));
+        }else{
+          var ada={},gabungSnap=[];
+          snapshotUntuk(username).concat(backup.snapshot).forEach(function(s){
+            if(s&&s.id&&!ada[s.id]){ ada[s.id]=1; gabungSnap.push(s); }
+          });
+          localStorage.setItem(kunciSnapUntuk(username),
+            JSON.stringify(gabungSnap.slice(0,5)));
+        }
+      }catch(e){}
+    }
+  });
+  Promise.all(janji).then(function(){
+    var baru=0,diperbarui=0,dihapusAkun=0;
+    var diFile={};
+    norm.akun.forEach(function(a){ diFile[a.username]=1; });
+    if(timpa&&norm.akun.length){
+      authStore.users.filter(function(x){
+        return x.username!=="admin"&&!diFile[x.username];
+      }).forEach(function(x){
+        dihapusAkun++;
+        try{
+          localStorage.removeItem(kunciDataUntuk(x.username));
+          localStorage.removeItem(kunciSnapUntuk(x.username));
+        }catch(e){}
+        hapusSemuaLampiranUser(x.username);
+        hapusLatarDariIDB(x.username);
+      });
+      authStore.users=authStore.users.filter(function(x){
+        return x.username==="admin"||diFile[x.username];
+      });
+    }
+    norm.akun.forEach(function(a){
+      var lama=userByUsername(a.username);
+      var target;
+      if(lama){
+        lama.nama=a.nama; lama.jabatan=a.jabatan;
+        lama.jabatanDiubahPada=a.jabatanDiubahPada||new Date().toISOString();
+        lama.akses=a.akses; lama.aktif=a.aktif; lama.utama=a.utama;
+        lama.passwordHash=a.passwordHash;
+        lama.passwordHashFallback=a.passwordHashFallback;
+        delete lama.password;
+        lama.tampilan=a.tampilan;
+        target=lama; diperbarui++;
+      }else{
+        target={username:a.username,nama:a.nama,jabatan:a.jabatan,
+          jabatanDiubahPada:a.jabatanDiubahPada||new Date().toISOString(),
+          aktif:a.aktif,akses:a.akses,utama:a.utama,
+          passwordHash:a.passwordHash,
+          passwordHashFallback:a.passwordHashFallback,tampilan:a.tampilan};
+        authStore.users.push(target); baru++;
+      }
+      var backup=norm.perAkun[a.username];
+      if(a.tampilan.latar==="gambar"&&backup&&backup.latarGambar&&
+         /^data:image\//.test(backup.latarGambar)){
+        simpanLatarKeIDB(a.username,dataUrlKeBlob(backup.latarGambar),
+          a.tampilan.latarNama,a.tampilan.diubahPada).catch(function(){});
+      }else if(a.tampilan.latar!=="gambar"&&a.tampilan.latar!=="tema"){
+        hapusLatarDariIDB(a.username).catch(function(){});
+      }
+    });
+    /* Backup lama tanpa akun: tampilan/jabatan pemilik mengikuti
+       file bila lebih baru (cara Terima Update lama). */
+    if(!norm.akun.length){
+      usernames.forEach(function(username){
+        var backup=norm.perAkun[username];
+        var pemilik=userByUsername(username);
+        if(!pemilik) return;
+        var tFile=normalizeTampilan(backup.tampilan);
+        if(tFile){
+          var tLama=tampilanPengguna(pemilik);
+          var mf=waktuMs(tFile.diubahPada),ml=waktuMs(tLama.diubahPada);
+          if(timpa||mf===null||ml===null||mf>=ml){
+            pemilik.tampilan=tFile;
+            if(tFile.latar==="gambar"&&backup.latarGambar&&
+               /^data:image\//.test(backup.latarGambar))
+              simpanLatarKeIDB(username,dataUrlKeBlob(backup.latarGambar),
+                tFile.latarNama,tFile.diubahPada).catch(function(){});
+          }
+        }
+        if(backup.jabatan&&username!=="admin"){
+          pemilik.jabatan=String(backup.jabatan).slice(0,60);
+          pemilik.jabatanDiubahPada=backup.jabatanDiubahPada||new Date().toISOString();
+        }
+      });
+    }
+    saveAuth();
+    var pelaku=currentUser();
+    addLog("Backup",timpa?"Update Sistem ditimpa":"Update Sistem digabung",
+      norm.jenisSumber+" dari "+sumber+": akun +"+baru+" baru, "+diperbarui+
+      " diperbarui"+(dihapusAkun?", "+dihapusAkun+" akun lokal dihapus (timpa)":"")+
+      "; data akun "+(usernames.length?usernames.map(function(x){return "@"+x;}).join(", "):"tidak ada")+".",
+      pelaku?{}:{username:"-",nama:"Layar login",jabatan:"-"});
+    closeSheet();
+    if(stateUsername) muatStateUntuk(stateUsername);
+    tglAktif=todayISO(); laporanTgl=todayISO();
+    toast("✅ Update Sistem "+(timpa?"ditimpa":"digabung")+": akun +"+baru+" baru · "+
+      diperbarui+" diperbarui"+(dihapusAkun?" · "+dihapusAkun+" akun lokal dihapus":"")+
+      (usernames.length?" · data "+usernames.length+" akun masuk":"")+
+      (gagalLampiran?" · ⚠️ "+gagalLampiran+" lampiran gagal masuk gudang berkas":"")+".");
+    render();
+    if(!currentUser()){
+      var pertama=norm.akun.length?norm.akun[0].username:(usernames[0]||"");
+      var inpUser=document.querySelector('#formLogin [name="username"]');
+      var inpPw=document.getElementById("loginPassword");
+      if(inpUser&&pertama) inpUser.value=pertama;
+      if(inpPw) inpPw.focus();
+    }
+  }).catch(function(){});
+}
+
 function viewLogin(){
   return '<div class="login-wrap"><div class="login-card">'+
     '<div class="login-mark" aria-hidden="true">✅</div>'+
@@ -5792,6 +6251,8 @@ function viewLogin(){
     '<button class="btn btn-primary btn-block" type="submit" style="min-height:50px;font-size:15.5px">Masuk</button>'+
     '</form>'+
     '<div style="margin-top:16px;text-align:center">'+
+    '<button class="btn btn-primary btn-block" data-action="update-sistem" type="button" style="min-height:50px;font-size:15.5px">Update Sistem</button>'+
+    '<p class="small muted" style="line-height:1.65;margin:8px 0 12px">Pindah perangkat / terima file <b>Ambil Update</b>? Tekan <b>Update Sistem</b>, pilih file JSON-nya, periksa pratinjau akun + data, lalu Gabungkan. Sesudah itu login dengan ID dan password yang sama, datanya langsung tampil. File lama (File Akun, Paket Akun + Data, backup) juga bisa lewat tombol ini.</p>'+
     '<button class="btn btn-block" data-action="impor-akun" type="button">📥 Punya file akun? Impor di sini</button>'+
     '<p class="small muted" style="line-height:1.65;margin-top:8px">Akun dibuat admin di perangkat lain? Impor file akunnya di sini, lalu login dengan ID dan password yang sama. File paket <b>📦 Akun + Data</b> sekalian membawa data kegiatannya; file akun biasa tidak.</p></div>'+
     '</div></div>';
@@ -6407,6 +6868,8 @@ function handleAction(b){
   else if(act==="ekspor-paket") eksporPaketPindah(id);
   else if(act==="ekspor-data-admin") eksporPaketPindah("admin");
   else if(act==="impor-akun") pilihFileAkun();
+  else if(act==="ambil-update") ambilUpdateSistem();
+  else if(act==="update-sistem") pilihUpdateSistem();
   else if(act==="tambah-pengguna") formPengguna(null);
   else if(act==="edit-pengguna") formPengguna(userByUsername(id));
   else if(act==="reset-password") formResetPassword(userByUsername(id));
@@ -6704,6 +7167,10 @@ function bindView(){
     reader.onload=function(){
       try{
         var paket=JSON.parse(String(reader.result||""));
+        if(paket&&(paket.jenis==="update-akun-data"||paket.format===FORMAT_FILE_AKUN)){
+          tanganiPayloadUpdateSistem(paket,"file "+file.name);
+          restoreFile.value=""; return;
+        }
         if(paket&&paket.format===FORMAT_PAKET_PINDAH){
           pratinjauImporPaketPindah(paket,"file "+file.name);
           restoreFile.value=""; return;
