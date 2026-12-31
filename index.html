@@ -462,8 +462,42 @@ body.gelap .cal button.day.hari-ini .tgl-num{color:#fff}
 body.gelap .cal button.day.hari-ini.libur-nasional .tgl-num{color:#ff8a80}
 body.gelap .cal button.day.libur-nasional .tgl-num{color:#ff8a80}
 body.gelap .cal button.day .ket-libur-nasional{color:#ff8a80}
+body.latar-tema-senja{background:linear-gradient(165deg,#fdf3e3,#fbe3bb 45%,#f5c98a)}
+body.gelap.latar-tema-senja{background:linear-gradient(165deg,#2b1d0c,#3d2a10 55%,#54380f)}
+body.latar-tema-hutan{background:linear-gradient(165deg,#e9f5ec,#cdeeda 50%,#a3d9b1)}
+body.gelap.latar-tema-hutan{background:linear-gradient(165deg,#0e2417,#14301f 55%,#1b4229)}
+body.latar-tema-malam{background:linear-gradient(170deg,#232a5e,#2b3566 55%,#3d478a)}
+body.gelap.latar-tema-malam{background:linear-gradient(170deg,#0d1230,#1a2150 55%,#2b3566)}
+body.latar-tema-kopi{background:linear-gradient(160deg,#faf3e8,#f0e0c8 55%,#e2c69c)}
+body.gelap.latar-tema-kopi{background:linear-gradient(160deg,#2a1c10,#3a2817 55%,#4d3620)}
+body.latar-tema-laut{background:linear-gradient(165deg,#e9f8f5,#c2f0e6 50%,#8fe3d4)}
+body.gelap.latar-tema-laut{background:linear-gradient(165deg,#0b2422,#10322f 55%,#164540)}
+body.latar-tema-emas{background:linear-gradient(165deg,#2c2412,#3a2f14 55%,#4a3d1c)}
+body.gelap.latar-tema-emas{background:linear-gradient(165deg,#12100c,#1e1a12 55%,#2c2412)}
+body.latar-tema-navy{background:linear-gradient(165deg,#1a3358,#24497a 55%,#2f5b96)}
+body.gelap.latar-tema-navy{background:linear-gradient(165deg,#0b1526,#12233f 55%,#1a3358)}
+body.latar-tema-sakura{background:linear-gradient(160deg,#fff5f7,#ffe4ec 55%,#ffd1e0)}
+body.gelap.latar-tema-sakura{background:linear-gradient(160deg,#2e1220,#421a2e 55%,#57243e)}
+body.latar-tema-retro{background:linear-gradient(160deg,#faf3e3,#f5e6c8 55%,#ecd3a3)}
+body.gelap.latar-tema-retro{background:linear-gradient(160deg,#2b2113,#3d2f1a 55%,#52401f)}
 </style>
-<link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#95d5b2"><meta name="mobile-web-app-capable" content="yes"><link rel="apple-touch-icon" href="icon-192.png"></head>
+<link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#95d5b2"><meta name="mobile-web-app-capable" content="yes"><link rel="apple-touch-icon" href="icon-192.png"><style id="tema-fw-v1">
+/* === Full-width layar (31 Des 2026): tidak ada kolom sempit di tengah.
+   HP memenuhi lebar layar; laptop melebar sampai 1600px. === */
+@media screen{
+ html,body{width:100%;max-width:none}
+ body{overflow-x:hidden}
+ .app,.shell,.layout,.wrap{width:100%;max-width:1600px;margin-left:auto;margin-right:auto;box-shadow:none}
+ main{width:100%}
+ .topbar-in,.top-row{max-width:1600px}
+ img,video,canvas{max-width:100%}
+}
+@media screen and (max-width:1023px){
+ .app,.shell,.layout,.wrap,main,.topbar-in,.top-row{max-width:none!important;width:100%!important;margin-left:0!important;margin-right:0!important}
+ body{margin:0}
+}
+</style>
+</head>
 <body>
 <aside class="side" aria-label="Menu utama">
   <div class="side-brand">
@@ -508,7 +542,7 @@ body.gelap .cal button.day .ket-libur-nasional{color:#ff8a80}
    log sama sekali, pencatatan log tetap jalan. Real kosong: pertama dibuka tanpa data contoh sama
    sekali. Semua data lokal di perangkat (localStorage), offline
    penuh tanpa CDN/font eksternal. */
-var APP_VERSION = "1.5.29";
+var APP_VERSION = "1.5.30";
 var LS_KEY = "daily-activities-v1";
 var LS_SNAP = "daily-activities-snapshots-v1";
 /* Pola kunci data per akun. Admin = kunci lama persis (data lama
@@ -1368,7 +1402,14 @@ var TEMA_TAMPILAN={
   biru:{label:"Biru Pastel",accent:"#93c5fd",accent2:"#bfdbfe"},
   ungu:{label:"Ungu Pastel",accent:"#c4b5fd",accent2:"#ddd6fe"},
   oranye:{label:"Oranye Pastel",accent:"#fdba74",accent2:"#fed7aa"},
-  merah:{label:"Merah Pastel",accent:"#fca5a5",accent2:"#fecaca"}
+  merah:{label:"Merah Pastel",accent:"#fca5a5",accent2:"#fecaca"},
+  kuning:{label:"Kuning Pastel",accent:"#fde68a",accent2:"#fef3c7"},
+  pink:{label:"Pink Pastel",accent:"#f9a8d4",accent2:"#fbcfe8"},
+  toska:{label:"Toska Pastel",accent:"#5eead4",accent2:"#99f6e4"},
+  cokelat:{label:"Cokelat Pastel",accent:"#d6b48c",accent2:"#e7c9a9"},
+  abu:{label:"Abu Pastel",accent:"#cbd5e1",accent2:"#e5e7eb"},
+  "hitam-emas":{label:"Hitam Emas",accent:"#d4af37",accent2:"#f0d98c"},
+  navy:{label:"Navy",accent:"#7db3f5",accent2:"#bfdbfe"}
 };
 
 /* Tema paket lengkap (v1.5.13, arahan ro 24 Dec 2026): galeri
@@ -1448,6 +1489,60 @@ var TEMA_PAKET={
     ikonJudul:"◆",
     ikon:{hariIni:"◆",kalender:"●",tindakLanjut:"▲",rekap:"■",
       rekapAbsensi:"◐",laporan:"⬢",lainnya:"✦"}},
+  "sawit-senja":{label:"Kebun Sawit Senja",kategori:"5 · Baru",
+    ket:"Gradasi senja kebun",
+    accent:"#f5c98a",accent2:"#fcd9a8",accent2Lama:"#b45309",temaWarna:"oranye",font:FONT_TEGAS,
+    radius:"16px",radiusBtn:"12px",latarJenis:"css",cssClass:"latar-tema-senja",
+    thumb:"linear-gradient(165deg,#fdf3e3,#fbe3bb 45%,#f5c98a)",
+    ikonJudul:"",ikon:null},
+  "hutan-hujan":{label:"Hutan Hujan",kategori:"5 · Baru",
+    ket:"Hijau hutan lebat",
+    accent:"#a3d9b1",accent2:"#a7d7b5",accent2Lama:"#166534",temaWarna:"hijau",font:FONT_TEGAS,
+    radius:"16px",radiusBtn:"12px",latarJenis:"css",cssClass:"latar-tema-hutan",
+    thumb:"linear-gradient(165deg,#e9f5ec,#cdeeda 50%,#a3d9b1)",
+    ikonJudul:"",ikon:null},
+  "langit-malam":{label:"Langit Malam Bintang",kategori:"5 · Baru",
+    ket:"Navy malam berbintang",
+    accent:"#facc15",accent2:"#2b3566",accent2Lama:"#a16207",temaWarna:"kuning",font:FONT_ELEGAN,
+    radius:"18px",radiusBtn:"12px",latarJenis:"css",cssClass:"latar-tema-malam",
+    thumb:"linear-gradient(170deg,#232a5e,#2b3566 55%,#3d478a)",
+    ikonJudul:"",ikon:null},
+  "kopi-susu":{label:"Kopi Susu",kategori:"5 · Baru",
+    ket:"Cokelat susu hangat",
+    accent:"#e2c69c",accent2:"#e7c9a9",accent2Lama:"#92400e",temaWarna:"cokelat",font:FONT_ELEGAN,
+    radius:"16px",radiusBtn:"12px",latarJenis:"css",cssClass:"latar-tema-kopi",
+    thumb:"linear-gradient(160deg,#faf3e8,#f0e0c8 55%,#e2c69c)",
+    ikonJudul:"",ikon:null},
+  "laut-toska":{label:"Laut Toska",kategori:"5 · Baru",
+    ket:"Toska laut jernih",
+    accent:"#8fe3d4",accent2:"#99f6e4",accent2Lama:"#0f766e",temaWarna:"toska",font:FONT_TEGAS,
+    radius:"16px",radiusBtn:"12px",latarJenis:"css",cssClass:"latar-tema-laut",
+    thumb:"linear-gradient(165deg,#e9f8f5,#c2f0e6 50%,#8fe3d4)",
+    ikonJudul:"",ikon:null},
+  "hitam-emas-elegan":{label:"Hitam Emas Elegan",kategori:"5 · Baru",
+    ket:"Hitam pekat aksen emas",
+    accent:"#d4af37",accent2:"#f0d98c",accent2Lama:"#a16207",temaWarna:"kuning",font:FONT_ELEGAN,
+    radius:"14px",radiusBtn:"12px",latarJenis:"css",cssClass:"latar-tema-emas",
+    thumb:"linear-gradient(165deg,#2c2412,#3a2f14 55%,#4a3d1c)",
+    ikonJudul:"",ikon:null},
+  "navy-profesional":{label:"Navy Profesional",kategori:"5 · Baru",
+    ket:"Navy formal rapi",
+    accent:"#7db3f5",accent2:"#bfdbfe",accent2Lama:"#1d5fa8",temaWarna:"biru",font:FONT_TEGAS,
+    radius:"12px",radiusBtn:"12px",latarJenis:"css",cssClass:"latar-tema-navy",
+    thumb:"linear-gradient(165deg,#1a3358,#24497a 55%,#2f5b96)",
+    ikonJudul:"",ikon:null},
+  "sakura-jepang":{label:"Sakura Jepang",kategori:"5 · Baru",
+    ket:"Pink sakura lembut",
+    accent:"#ffb7cd",accent2:"#fbcfe8",accent2Lama:"#c0264d",temaWarna:"pink",font:FONT_ELEGAN,
+    radius:"20px",radiusBtn:"12px",latarJenis:"css",cssClass:"latar-tema-sakura",
+    thumb:"linear-gradient(160deg,#fff5f7,#ffe4ec 55%,#ffd1e0)",
+    ikonJudul:"",ikon:null},
+  "retro-krem":{label:"Retro Krem",kategori:"5 · Baru",
+    ket:"Krem retro hangat",
+    accent:"#ecd3a3",accent2:"#f3d9b8",accent2Lama:"#9a3412",temaWarna:"cokelat",font:FONT_ELEGAN,
+    radius:"14px",radiusBtn:"12px",latarJenis:"css",cssClass:"latar-tema-retro",
+    thumb:"linear-gradient(160deg,#faf3e3,#f5e6c8 55%,#ecd3a3)",
+    ikonJudul:"",ikon:null},
   "formal":{label:"Formal Hijau (Bawaan)",kategori:"Bawaan",
     ket:"Hijau pastel formal",
     accent:"#95d5b2",accent2:"#b7e4c7",accent2Lama:"#177245",temaWarna:"hijau",font:FONT_TEGAS,
@@ -1455,7 +1550,7 @@ var TEMA_PAKET={
     thumb:"linear-gradient(135deg,#95d5b2,#b7e4c7)",
     ikonJudul:"",ikon:null}
 };
-var KATEGORI_TEMA=["1 · Kebun Sawit","2 · Cewe","3 · Cool","4 · Abstrak","Bawaan"];
+var KATEGORI_TEMA=["1 · Kebun Sawit","2 · Cewe","3 · Cool","4 · Abstrak","5 · Baru","Bawaan"];
 function temaPaketDari(t){
   return (t&&TEMA_PAKET[t.temaPaket])?TEMA_PAKET[t.temaPaket]:null;
 }
@@ -1476,7 +1571,7 @@ function normalizeTampilan(t){
   return {
     tema:(TEMA_TAMPILAN[t.tema]||t.tema==="custom")?t.tema:d.tema,
     warna:/^#[0-9a-fA-F]{6}$/.test(str(t.warna))?str(t.warna).toLowerCase():d.warna,
-    mode:t.mode==="gelap"?"gelap":"terang",
+    mode:(t.mode==="gelap"||t.mode==="ikuti")?t.mode:"terang",
     ukuran:["kecil","sedang","besar"].indexOf(t.ukuran)>=0?t.ukuran:d.ukuran,
     kepadatan:t.kepadatan==="rapat"?"rapat":"lapang",
     latar:["polos","gradasi","gambar","tema"].indexOf(t.latar)>=0?t.latar:"polos",
@@ -1541,7 +1636,7 @@ function labelTampilan(t){
   var paket=temaPaketDari(t);
   return (paket?"Tema "+paket.label+" · ":"")+tema+
     (adaWarnaTombolCustom(t)?" · tombol custom":"")+" · "+
-    (t.mode==="gelap"?"Gelap":"Terang")+" · tulisan "+t.ukuran+
+    (t.mode==="gelap"?"Gelap":t.mode==="ikuti"?"Ikuti HP":"Terang")+" · tulisan "+t.ukuran+
     " · "+t.kepadatan+" · latar "+
     (t.latar==="gambar"?"gambar sendiri":t.latar==="tema"?"tema":
      t.latar==="gradasi"?"gradasi":"polos");
@@ -1700,7 +1795,7 @@ function pasangLapisanLatar(t,urlGambar){
     :(t.mode==="gelap"?"rgba(20,24,26,.55)":"rgba(244,246,241,.45)"));
   if(document.body){
     document.body.classList.toggle("latar-gradasi",t.latar==="gradasi");
-    ["latar-tema-sawit","latar-tema-cool","latar-tema-abstrak","latar-tema-pink"].forEach(function(k){
+    ["latar-tema-sawit","latar-tema-cool","latar-tema-abstrak","latar-tema-pink","latar-tema-senja","latar-tema-hutan","latar-tema-malam","latar-tema-kopi","latar-tema-laut","latar-tema-emas","latar-tema-navy","latar-tema-sakura","latar-tema-retro"].forEach(function(k){
       document.body.classList.toggle(k,k===cssTema);
     });
   }
@@ -1755,7 +1850,7 @@ function perbaruiIkonJudul(t){
 }
 function terapkanTampilanObj(t,username,urlGambarDraft){
   t=normalizeTampilan(t)||tampilanBawaan();
-  var pas=pasanganAksen(t), gelap=t.mode==="gelap";
+  var pas=pasanganAksen(t); var gelap=t.mode==="gelap"||(t.mode==="ikuti"&&window.matchMedia&&matchMedia("(prefers-color-scheme: dark)").matches);
   var akar=document.documentElement.style;
   akar.setProperty("--accent",pas.accent);
   akar.setProperty("--accent2",pas.accent2);
@@ -1932,7 +2027,7 @@ function formTampilan(username){
     '<div class="form-grid">'+
     fld("Warna custom (bebas)",'<input type="color" id="tampilanWarna" value="'+esc(draft.warna)+'">')+
     fld("Mode",'<select id="tampilanMode"><option value="terang">Terang</option>'+
-      '<option value="gelap">Gelap</option></select>')+
+      '<option value="gelap">Gelap</option><option value="ikuti">Ikuti HP</option></select>')+
     fld("Ukuran tulisan",'<select id="tampilanUkuran"><option value="kecil">Kecil</option>'+
       '<option value="sedang">Sedang</option><option value="besar">Besar</option></select>')+
     fld("Kepadatan kartu",'<select id="tampilanKepadatan"><option value="rapat">Rapat</option>'+
@@ -1970,7 +2065,7 @@ function formTampilan(username){
   var gambarDraft=null; /* {blob,nama,url} baru / "hapus" / null tetap */
   var urlDraftLama="";
   function gambarPreview(){
-    var pas=pasanganAksen(draft), gelap=draft.mode==="gelap";
+    var pas=pasanganAksen(draft); var gelap=draft.mode==="gelap"||(draft.mode==="ikuti"&&window.matchMedia&&matchMedia("(prefers-color-scheme: dark)").matches);
     var ink=Math.min(rasioKontras("#ffffff",pas.accent),rasioKontras("#ffffff",pas.accent2))>=
             Math.min(rasioKontras("#111111",pas.accent),rasioKontras("#111111",pas.accent2))
             ?"#ffffff":"#111111";
@@ -5785,7 +5880,7 @@ function terapkanImporPaketPindah(v,rencana,sumber){
   });
 }
 
-/* ================= AMBIL UPDATE + UPDATE SISTEM (v1.5.29) =================
+/* ================= AMBIL UPDATE + UPDATE SISTEM (v1.5.30) =================
    Ambil Update (admin saja): SATU JSON jenis "update-akun-data"
    berisi SEMUA akun (hak + kunci login hash cara File Akun, tema/
    tampilan ikut akunnya, termasuk admin) + data PRIBADI tiap akun
