@@ -542,7 +542,7 @@ body.gelap.latar-tema-retro{background:linear-gradient(160deg,#2b2113,#3d2f1a 55
    log sama sekali, pencatatan log tetap jalan. Real kosong: pertama dibuka tanpa data contoh sama
    sekali. Semua data lokal di perangkat (localStorage), offline
    penuh tanpa CDN/font eksternal. */
-var APP_VERSION = "1.5.30";
+var APP_VERSION = "1.5.31";
 var LS_KEY = "daily-activities-v1";
 var LS_SNAP = "daily-activities-snapshots-v1";
 /* Pola kunci data per akun. Admin = kunci lama persis (data lama
@@ -5880,7 +5880,7 @@ function terapkanImporPaketPindah(v,rencana,sumber){
   });
 }
 
-/* ================= AMBIL UPDATE + UPDATE SISTEM (v1.5.30) =================
+/* ================= AMBIL UPDATE + UPDATE SISTEM (v1.5.31) =================
    Ambil Update (admin saja): SATU JSON jenis "update-akun-data"
    berisi SEMUA akun (hak + kunci login hash cara File Akun, tema/
    tampilan ikut akunnya, termasuk admin) + data PRIBADI tiap akun
@@ -7329,5 +7329,28 @@ render();
 </script>
 <script>
 if('serviceWorker' in navigator){let refreshing=false;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(!refreshing){refreshing=true;location.reload();}});window.addEventListener('load',async()=>{try{const reg=await navigator.serviceWorker.register('sw.js');const check=()=>reg.update().catch(()=>{});check();setInterval(check,60000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)check();});reg.addEventListener('updatefound',()=>{const w=reg.installing;if(w)w.addEventListener('statechange',()=>{if(w.state==='installed'&&navigator.serviceWorker.controller)w.postMessage({type:'SKIP_WAITING'});});});}catch(e){}});}
-</script></body>
+</script>
+<style id="tema-menyeluruh-v2">
+/* Tema menyeluruh (1 Jan 2027): header, nav, logo, ikon ikut tema terpilih.
+   Khusus layar; kop laporan cetak tidak berubah. */
+@media screen{
+ header,.topbar,header.top,.appbar,.topbar-in,.hero,.loginhero,.pv-head,aside{
+  
+  color:#fff!important}
+ header *, .topbar *, header.top *{border-color:rgba(255,255,255,.35)}
+ .sidebrand,.loginLogo,.logo{color:#fff!important}
+ .sidebrand span,.sidebrand small{color:rgba(255,255,255,.82)!important}
+ nav.bottom,.bottomnav{
+  background:transparent}
+ nav.bottom button.on,.bottomnav button.on,nav.bottom button.aktif,.bottomnav button.aktif{color:#fff!important}
+ nav.side button.on{background:var(--primary,var(--green,#14532d))!important;color:#fff!important}
+ .navGrup{color:var(--accent-text,var(--primary,#14532d))!important}
+ nav button.aktif{background:var(--primary,var(--green,#14532d))!important;color:#fff!important}
+ .icon,.ic,.ikon,[class*="icon-"],[class*="-icon"]{color:var(--primary,var(--green,#14532d))}
+ header svg,.topbar svg,nav.bottom svg,.bottomnav svg,nav.side svg{color:inherit}
+ button svg,a svg{color:inherit}
+ .logoutbtn{color:var(--primary,var(--green,#14532d))!important}
+}
+</style>
+</body>
 </html>
